@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<!-- Student report page. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Report Page</title>
+  <style>
+    /* Basic page colors. */
+    :root {
+      --page: #f1f5f3;
+      --panel: #ffffff;
+      --text: #17231e;
+      --muted: #56655e;
+      --border: #c4d2cc;
+      --brand: #00a160;
+      --primary: #006b42;
+      --primary-hover: #005234;
+      --header-text: #04281e;
+      --danger: #a61b1b;
+      --success: #14754a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      margin: 0;
+      background: var(--page);
+      color: var(--text);
+    }
+
+    /* Small top title area. */
+    .page-header {
+      background: var(--brand);
+      color: var(--header-text);
+      padding: 14px 22px;
+    }
+
+    .page-header h1 {
+      margin: 0;
+      font-size: 28px;
+    }
+
+    .page-header p {
+      color: var(--header-text);
+      margin: 5px 0 0;
+    }
+
+    main {
+      max-width: 1040px;
+      margin: 22px auto;
+      padding: 0 18px;
+    }
+
+    .page-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+      align-items: start;
+      gap: 18px;
+    }
+
+    /* Main form box. */
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 20px;
+    }
+
+    h1,
+    h2,
+    p {
+      margin-top: 0;
+    }
+
+    h2 {
+      margin-bottom: 12px;
+      font-size: 22px;
+    }
+
+    label,
+    input,
+    select,
+    textarea,
+    button {
+      display: block;
+      margin-top: 10px;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      max-width: 480px;
+      padding: 8px;
+      border: 1px solid var(--border);
+      font-size: 15px;
+    }
+
+    input[type="file"] {
+      background: white;
+    }
+
+    textarea {
+      min-height: 90px;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 13px;
+      border: 1px solid var(--primary);
+      background: var(--primary);
+      color: white;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--primary-hover);
+    }
+
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    button:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    button:disabled {
+      cursor: wait;
+      opacity: 0.65;
+    }
+
+    /* Photo preview area. */
+    .field-note {
+      max-width: 480px;
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .photo-preview {
+      display: none;
+      max-width: 480px;
+      margin-top: 10px;
+    }
+
+    .photo-preview img {
+      display: block;
+      width: 100%;
+      max-height: 280px;
+      object-fit: contain;
+      border: 1px solid var(--border);
+      background: var(--page);
+    }
+
+    #removePhotoButton {
+      border-color: var(--border);
+      background: white;
+      color: var(--text);
+    }
+
+    #removePhotoButton:hover {
+      background: var(--page);
+    }
+
+    /* Form message area. */
+    .message {
+      display: none;
+      margin-top: 12px;
+      padding: 8px;
+      border: 1px solid var(--border);
+      max-width: 480px;
+    }
+
+    #errorMessage {
+      color: var(--danger);
+    }
+
+    #successMessage {
+      color: var(--success);
+    }
+
+    .tracking-reference-box,
+    .tracking-result {
+      margin-top: 14px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      background: var(--page);
+    }
+
+    .tracking-reference-box code {
+      display: block;
+      margin: 8px 0;
+      overflow-wrap: anywhere;
+      color: var(--primary);
+      font-size: 16px;
+      font-weight: bold;
+    }
+
+    .tracking-result dl {
+      margin: 0;
+    }
+
+    .tracking-result dt {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    .tracking-result dd {
+      margin: 2px 0 0;
+    }
+
+    .status-pending {
+      color: var(--danger);
+      font-weight: bold;
+    }
+
+    .status-repair {
+      color: #8a4b08;
+      font-weight: bold;
+    }
+
+    .status-resolved {
+      color: var(--success);
+      font-weight: bold;
+    }
+
+    @media (max-width: 760px) {
+      .page-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="page-header">
+    <h1>Student Report Page</h1>
+    <p>Use this page to report damaged or unsafe school facilities.</p>
+  </header>
+
+  <main>
+    <div class="page-grid">
+      <section class="panel" aria-labelledby="submitHeading">
+        <h2 id="submitHeading">Submit a Report</h2>
+        <p id="errorMessage" class="message" role="alert" aria-live="assertive" aria-atomic="true">Please complete all fields.</p>
+        <p id="successMessage" class="message" role="status" aria-live="polite" aria-atomic="true">Report saved to the database.</p>
+
+        <form id="reportForm">
+        <label for="studentName">Student name</label>
+        <input id="studentName" type="text" maxlength="80" autocomplete="name" placeholder="Example: Xukun Cai" required />
+
+        <label for="location">Location</label>
+        <select id="location" required>
+          <option value="">Select location</option>
+          <option>Cafe</option>
+          <option>Ken Havill Centre for Learning</option>
+          <option>Turf Court</option>
+          <option>Y Block</option>
+          <option>PH Block</option>
+          <option>Te Whakamanu</option>
+          <option>Gym</option>
+          <option>Toilets</option>
+          <option>WSCW Northern Fields</option>
+          <option>Waiora</option>
+          <option>Waioteao</option>
+          <option>Te Rehu</option>
+          <option>Nga Oho</option>
+          <option>Hall</option>
+          <option>WSC Admin</option>
+          <option>Te Wharau</option>
+          <option>Whare Puoro</option>
+          <option>TAPAC</option>
+        </select>
+
+        <label for="issueType">Issue type</label>
+        <select id="issueType" required>
+          <option value="">Select issue type</option>
+          <option>Broken furniture</option>
+          <option>Damaged wall</option>
+          <option>Broken window</option>
+          <option>Unsafe floor</option>
+          <option>Water leak</option>
+          <option>Lights or power</option>
+          <option>Door or lock problem</option>
+          <option>Other</option>
+        </select>
+
+        <label for="priority">Priority</label>
+        <select id="priority" required>
+          <option value="">Select priority</option>
+          <option>Low</option>
+          <option>Medium</option>
+          <option>High</option>
+        </select>
+
+        <label for="description">Description</label>
+        <textarea id="description" maxlength="600" placeholder="Example: A chair leg is loose in Y Block near Room Y12." required></textarea>
+
+        <label for="photo">Photo (optional)</label>
+        <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" />
+        <p class="field-note">JPEG, PNG, or WebP. Maximum size: 5 MB.</p>
+
+        <div id="photoPreview" class="photo-preview">
+          <img id="photoPreviewImage" alt="Selected report photo preview" />
+          <button id="removePhotoButton" type="button"><span aria-hidden="true">&#215;</span> Remove photo</button>
+        </div>
+
+        <button id="submitButton" type="submit"><span aria-hidden="true">+</span> Submit Report</button>
+        </form>
+
+        <div id="createdTrackingBox" class="tracking-reference-box" role="status" aria-live="polite" hidden>
+          <strong>Private tracking reference</strong>
+          <code id="createdTrackingReference"></code>
+          <p>Keep this reference. It is required to check the report status and should not be shared publicly.</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="trackingHeading">
+        <h2 id="trackingHeading">Track a Report</h2>
+        <p>Enter the private reference shown after submission. Only limited progress information is displayed.</p>
+
+        <p id="trackingError" class="message" role="alert" aria-live="assertive" aria-atomic="true">Tracking reference not found.</p>
+
+        <form id="trackingForm">
+          <label for="trackingReference">Tracking reference</label>
+          <input
+            id="trackingReference"
+            type="text"
+            maxlength="32"
+            pattern="[0-9a-fA-F]{32}"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            aria-describedby="trackingHelp"
+            required
+          />
+          <p id="trackingHelp" class="field-note">A tracking reference contains 32 letters and numbers.</p>
+          <button id="trackButton" type="submit"><span aria-hidden="true">&#128269;</span> Check Status</button>
+        </form>
+
+        <div id="trackingResult" class="tracking-result" aria-live="polite" aria-atomic="true" hidden>
+          <strong>Report progress</strong>
+          <dl>
+            <dt>Issue type</dt>
+            <dd id="trackedIssueType"></dd>
+            <dt>Location</dt>
+            <dd id="trackedLocation"></dd>
+            <dt>Created</dt>
+            <dd id="trackedCreatedAt"></dd>
+            <dt>Status</dt>
+            <dd id="trackedStatus"></dd>
+          </dl>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // Get page elements.
+    const reportForm = document.getElementById("reportForm");
+    const errorMessage = document.getElementById("errorMessage");
+    const successMessage = document.getElementById("successMessage");
+    const photoInput = document.getElementById("photo");
+    const photoPreview = document.getElementById("photoPreview");
+    const photoPreviewImage = document.getElementById("photoPreviewImage");
+    const removePhotoButton = document.getElementById("removePhotoButton");
+    const submitButton = document.getElementById("submitButton");
+    const createdTrackingBox = document.getElementById("createdTrackingBox");
+    const createdTrackingReference = document.getElementById("createdTrackingReference");
+    const trackingForm = document.getElementById("trackingForm");
+    const trackingReferenceInput = document.getElementById("trackingReference");
+    const trackingError = document.getElementById("trackingError");
+    const trackingResult = document.getElementById("trackingResult");
+    const trackButton = document.getElementById("trackButton");
+    const trackedIssueType = document.getElementById("trackedIssueType");
+    const trackedLocation = document.getElementById("trackedLocation");
+    const trackedCreatedAt = document.getElementById("trackedCreatedAt");
+    const trackedStatus = document.getElementById("trackedStatus");
+    const maxPhotoBytes = 5 * 1024 * 1024;
+    const allowedPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
+    let photoPreviewUrl = null;
+
+    // Show an error message.
+    function showError(message) {
+      errorMessage.textContent = message;
+      errorMessage.style.display = "block";
+      successMessage.style.display = "none";
+    }
+
+    // Show the success message.
+    function showSuccess(photoWasSaved, trackingReference) {
+      errorMessage.style.display = "none";
+      successMessage.textContent = photoWasSaved
+        ? "Report and photo saved."
+        : "Report saved to the database.";
+      successMessage.style.display = "block";
+      createdTrackingReference.textContent = trackingReference;
+      createdTrackingBox.hidden = false;
+      trackingReferenceInput.value = trackingReference;
+    }
+
+    // Choose a status class for the tracking result.
+    function getTrackingStatusClass(status) {
+      if (status === "Under Repair") return "status-repair";
+      if (status === "Resolved") return "status-resolved";
+      return "status-pending";
+    }
+
+    // Show a tracking error and hide any previous result.
+    function showTrackingError(message) {
+      trackingError.textContent = message;
+      trackingError.style.display = "block";
+      trackingResult.hidden = true;
+    }
+
+    // Display the limited status data returned by the tracking API.
+    function showTrackingResult(report) {
+      trackingError.style.display = "none";
+      trackedIssueType.textContent = report.issueType;
+      trackedLocation.textContent = report.location;
+      trackedCreatedAt.textContent = report.createdAt;
+      trackedStatus.textContent = report.status;
+      trackedStatus.className = getTrackingStatusClass(report.status);
+      trackingResult.hidden = false;
+    }
+
+    // Check one selected photo before sending it.
+    function getPhotoError(photo) {
+      if (!photo) return "";
+      if (photo.size === 0) {
+        return "The selected photo is empty.";
+      }
+      if (!allowedPhotoTypes.includes(photo.type)) {
+        return "Photo must be a JPEG, PNG, or WebP image.";
+      }
+      if (photo.size > maxPhotoBytes) {
+        return "Photo must be 5 MB or smaller.";
+      }
+      return "";
+    }
+
+    // Remove the selected photo and its browser preview.
+    function clearPhoto() {
+      if (photoPreviewUrl) {
+        URL.revokeObjectURL(photoPreviewUrl);
+        photoPreviewUrl = null;
+      }
+      photoInput.value = "";
+      photoPreviewImage.removeAttribute("src");
+      photoPreview.style.display = "none";
+    }
+
+    // Show a local preview when a photo is selected.
+    photoInput.addEventListener("change", function () {
+      const photo = photoInput.files[0];
+      const photoError = getPhotoError(photo);
+      successMessage.style.display = "none";
+
+      if (photoError) {
+        clearPhoto();
+        showError(photoError);
+        return;
+      }
+      if (!photo) {
+        clearPhoto();
+        return;
+      }
+
+      errorMessage.style.display = "none";
+      if (photoPreviewUrl) {
+        URL.revokeObjectURL(photoPreviewUrl);
+      }
+      photoPreviewUrl = URL.createObjectURL(photo);
+      photoPreviewImage.src = photoPreviewUrl;
+      photoPreview.style.display = "block";
+    });
+
+    // Remove the photo when the remove button is used.
+    removePhotoButton.addEventListener("click", clearPhoto);
+
+    // Read the server error message.
+    async function getErrorMessage(response, fallbackMessage) {
+      try {
+        const data = await response.json();
+        return data.error || fallbackMessage;
+      } catch (error) {
+        return fallbackMessage;
+      }
+    }
+
+    // Send student report data to the database API.
+    reportForm.addEventListener("submit", async function (event) {
+      event.preventDefault();
+
+      const report = {
+        studentName: document.getElementById("studentName").value.trim(),
+        location: document.getElementById("location").value,
+        issueType: document.getElementById("issueType").value,
+        priority: document.getElementById("priority").value,
+        description: document.getElementById("description").value.trim()
+      };
+
+      if (!report.studentName || !report.location || !report.issueType || !report.priority || !report.description) {
+        showError("Please complete all fields.");
+        return;
+      }
+
+      const photo = photoInput.files[0] || null;
+      const photoError = getPhotoError(photo);
+      if (photoError) {
+        showError(photoError);
+        return;
+      }
+
+      const formData = new FormData();
+      Object.entries(report).forEach(function ([field, value]) {
+        formData.append(field, value);
+      });
+      if (photo) {
+        formData.append("photo", photo, photo.name);
+      }
+
+      submitButton.disabled = true;
+      submitButton.textContent = "Submitting...";
+      errorMessage.style.display = "none";
+      successMessage.style.display = "none";
+      createdTrackingBox.hidden = true;
+
+      try {
+        const response = await fetch("/api/reports", {
+          method: "POST",
+          body: formData
+        });
+
+        if (!response.ok) {
+          showError(await getErrorMessage(response, "The report could not be saved."));
+          return;
+        }
+
+        const savedReport = await response.json();
+        reportForm.reset();
+        clearPhoto();
+        showSuccess(Boolean(photo), savedReport.trackingReference);
+      } catch (error) {
+        showError("Could not connect to the server. Open the page from http://127.0.0.1:8000/student.");
+      } finally {
+        submitButton.disabled = false;
+        submitButton.innerHTML = '<span aria-hidden="true">+</span> Submit Report';
+      }
+    });
+
+    // Look up limited progress information using a private reference.
+    trackingForm.addEventListener("submit", async function (event) {
+      event.preventDefault();
+
+      const trackingReference = trackingReferenceInput.value.trim().toLowerCase();
+      if (!/^[0-9a-f]{32}$/.test(trackingReference)) {
+        showTrackingError("Enter the complete 32-character tracking reference.");
+        return;
+      }
+
+      trackButton.disabled = true;
+      trackButton.textContent = "Checking...";
+      trackingError.style.display = "none";
+      trackingResult.hidden = true;
+
+      try {
+        const response = await fetch("/api/track", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ trackingReference })
+        });
+
+        if (!response.ok) {
+          showTrackingError(await getErrorMessage(response, "The report status could not be loaded."));
+          return;
+        }
+
+        showTrackingResult(await response.json());
+      } catch (error) {
+        showTrackingError("Could not connect to the server.");
+      } finally {
+        trackButton.disabled = false;
+        trackButton.innerHTML = '<span aria-hidden="true">&#128269;</span> Check Status';
+      }
+    });
+  </script>
+</body>
+</html>

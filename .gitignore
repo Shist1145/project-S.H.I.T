@@ -1,8 +1,12 @@
-# Local SQLite database files.
+# Local app data. These files stay on this computer.
+data/
+
+# Old data locations are also ignored.
 reports.db
 reports.db-journal
 reports.db-shm
 reports.db-wal
+uploads/
 
 # Python cache files.
 __pycache__/

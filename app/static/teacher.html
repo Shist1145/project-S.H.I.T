@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<!-- Teacher report page. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teacher Dashboard</title>
+  <style>
+    /* Basic page colors. */
+    :root {
+      --page: #f1f5f3;
+      --panel: #ffffff;
+      --text: #17231e;
+      --muted: #56655e;
+      --border: #c4d2cc;
+      --brand: #00a160;
+      --primary: #006b42;
+      --header-text: #04281e;
+      --danger: #a61b1b;
+      --warning: #8a4b08;
+      --success: #14754a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      margin: 0;
+      background: var(--page);
+      color: var(--text);
+    }
+
+    /* Small top title area. */
+    .page-header {
+      background: var(--brand);
+      color: var(--header-text);
+      padding: 14px 22px;
+    }
+
+    .page-header h1 {
+      margin: 0;
+      font-size: 28px;
+    }
+
+    .page-header p {
+      color: var(--header-text);
+      margin: 5px 0 0;
+    }
+
+    .page-shell {
+      max-width: 1040px;
+      margin: 22px auto;
+      padding: 0 18px;
+    }
+
+    button,
+    select {
+      font: inherit;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      margin-right: 6px;
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      background: white;
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    button:disabled {
+      cursor: wait;
+      opacity: 0.65;
+    }
+
+    #refreshButton {
+      margin: 0;
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    /* Report filter and sort controls. */
+    .toolbar {
+      display: flex;
+      align-items: end;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .control {
+      display: grid;
+      gap: 4px;
+    }
+
+    .control label {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    .control select {
+      min-width: 160px;
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      background: white;
+      cursor: pointer;
+    }
+
+    /* Count boxes and main layout. */
+    .counts,
+    .layout {
+      display: grid;
+      gap: 16px;
+    }
+
+    .counts {
+      grid-template-columns: repeat(3, 1fr);
+      margin-top: 16px;
+    }
+
+    .layout {
+      grid-template-columns: minmax(0, 1fr) 320px;
+      margin-top: 20px;
+    }
+
+    /* Main content boxes. */
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 16px;
+    }
+
+    .report,
+    .detail,
+    .count {
+      background: white;
+      border: 1px solid var(--border);
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .report {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .report-select-button {
+      display: block;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+    }
+
+    .report-select-button:hover {
+      background: transparent;
+    }
+
+    .report-status-button {
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    .selected {
+      border-color: var(--primary);
+      border-width: 2px;
+    }
+
+    /* Status and priority colors. */
+    .status-pending,
+    .priority-high {
+      color: var(--danger);
+      font-weight: bold;
+    }
+
+    .status-repair,
+    .priority-medium {
+      color: var(--warning);
+      font-weight: bold;
+    }
+
+    .status-resolved,
+    .priority-low {
+      color: var(--success);
+      font-weight: bold;
+    }
+
+    /* Action button colors show each action type. */
+    .detail-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .detail-actions button {
+      margin: 0;
+    }
+
+    .pending-button {
+      border-color: var(--muted);
+      color: var(--text);
+    }
+
+    .repair-button {
+      border-color: var(--warning);
+      color: var(--warning);
+      background: #fff7e8;
+    }
+
+    .resolved-button {
+      border-color: var(--success);
+      color: var(--success);
+      background: #eaf8f1;
+    }
+
+    .delete-button {
+      border-color: var(--danger);
+      color: white;
+      background: var(--danger);
+    }
+
+    /* Uploaded photo in the report details. */
+    .report-photo {
+      display: block;
+      width: 100%;
+      max-height: 320px;
+      margin-top: 6px;
+      object-fit: contain;
+      border: 1px solid var(--border);
+      background: var(--page);
+    }
+
+    small {
+      display: block;
+      font-weight: bold;
+      color: var(--muted);
+    }
+
+    @media (max-width: 760px) {
+      .counts,
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .control {
+        flex: 1 1 150px;
+      }
+
+      .control select {
+        width: 100%;
+        min-width: 0;
+      }
+
+      .report {
+        grid-template-columns: 1fr;
+      }
+
+      .report-status-button {
+        justify-self: start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="page-header">
+    <h1>Teacher Dashboard</h1>
+    <p>Use this page to review, update, and delete student reports.</p>
+  </header>
+
+  <div class="page-shell">
+    <section class="toolbar" aria-label="Report controls">
+      <button id="refreshButton" type="button"><span aria-hidden="true">&#8635;</span> Refresh</button>
+
+      <div class="control">
+        <label for="statusFilter">Status</label>
+        <select id="statusFilter">
+          <option value="All">All reports</option>
+          <option value="Pending">Pending</option>
+          <option value="Under Repair">Under Repair</option>
+          <option value="Resolved">Resolved</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label for="sortOrder">Sort</label>
+        <select id="sortOrder">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="priority">Priority: high to low</option>
+        </select>
+      </div>
+    </section>
+
+    <div class="counts">
+      <div class="count"><strong id="pendingCount">0</strong> Pending</div>
+      <div class="count"><strong id="repairCount">0</strong> Under Repair</div>
+      <div class="count"><strong id="resolvedCount">0</strong> Resolved</div>
+    </div>
+
+    <div class="layout">
+      <main class="panel">
+        <h2>Reports</h2>
+        <div id="reportList" aria-live="polite"></div>
+      </main>
+
+      <aside class="panel">
+        <h2>Report Details</h2>
+        <div id="detailPanel" aria-live="polite">Select a report to view details.</div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // Get page elements.
+    const reportList = document.getElementById("reportList");
+    const detailPanel = document.getElementById("detailPanel");
+    const refreshButton = document.getElementById("refreshButton");
+    const statusFilter = document.getElementById("statusFilter");
+    const sortOrder = document.getElementById("sortOrder");
+
+    // Read teacher key from the URL.
+    const teacherKey = new URLSearchParams(window.location.search).get("key") || prompt("Teacher key");
+
+    // Store reports loaded from the server.
+    let reports = [];
+    let selectedReportId = null;
+
+    // Add teacher key to API requests.
+    function apiUrl(path) {
+      return `${path}?key=${encodeURIComponent(teacherKey || "")}`;
+    }
+
+    // Read the server error message.
+    async function getErrorMessage(response, fallbackMessage) {
+      try {
+        const data = await response.json();
+        return data.error || fallbackMessage;
+      } catch (error) {
+        return fallbackMessage;
+      }
+    }
+
+    // Make text safe before using innerHTML.
+    function escapeText(text) {
+      return String(text)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    // Update the status count boxes.
+    function updateCounts() {
+      document.getElementById("pendingCount").textContent = reports.filter(report => report.status === "Pending").length;
+      document.getElementById("repairCount").textContent = reports.filter(report => report.status === "Under Repair").length;
+      document.getElementById("resolvedCount").textContent = reports.filter(report => report.status === "Resolved").length;
+    }
+
+    // Choose CSS class for status text.
+    function getStatusClass(status) {
+      if (status === "Under Repair") return "status-repair";
+      if (status === "Resolved") return "status-resolved";
+      return "status-pending";
+    }
+
+    // Choose the next status action for one report.
+    function getStatusAction(status) {
+      if (status === "Pending") {
+        return {
+          nextStatus: "Under Repair",
+          label: "Start Repair",
+          buttonClass: "repair-button",
+          icon: "&#8594;"
+        };
+      }
+
+      if (status === "Under Repair") {
+        return {
+          nextStatus: "Resolved",
+          label: "Resolve",
+          buttonClass: "resolved-button",
+          icon: "&#10003;"
+        };
+      }
+
+      return {
+        nextStatus: "Pending",
+        label: "Reopen",
+        buttonClass: "pending-button",
+        icon: "&#8634;"
+      };
+    }
+
+    // Choose CSS class for priority text.
+    function getPriorityClass(priority) {
+      if (priority === "Low") return "priority-low";
+      if (priority === "Medium") return "priority-medium";
+      return "priority-high";
+    }
+
+    // Filter and sort reports before showing them.
+    function getVisibleReports() {
+      const priorityRank = {
+        High: 0,
+        Medium: 1,
+        Low: 2
+      };
+
+      const visibleReports = reports.filter(function (report) {
+        return statusFilter.value === "All" || report.status === statusFilter.value;
+      });
+
+      visibleReports.sort(function (firstReport, secondReport) {
+        if (sortOrder.value === "oldest") {
+          return firstReport.id - secondReport.id;
+        }
+
+        if (sortOrder.value === "priority") {
+          const firstRank = priorityRank[firstReport.priority] ?? 0;
+          const secondRank = priorityRank[secondReport.priority] ?? 0;
+          return firstRank - secondRank || secondReport.id - firstReport.id;
+        }
+
+        return secondReport.id - firstReport.id;
+      });
+
+      return visibleReports;
+    }
+
+    // Build report cards from loaded data.
+    function renderReports() {
+      reportList.innerHTML = "";
+      updateCounts();
+
+      if (reports.length === 0) {
+        reportList.textContent = "No reports found.";
+        return;
+      }
+
+      const visibleReports = getVisibleReports();
+      if (visibleReports.length === 0) {
+        reportList.textContent = "No reports match this filter.";
+        return;
+      }
+
+      visibleReports.forEach(function (report) {
+        const card = document.createElement("div");
+        card.className = "report";
+        if (report.id === selectedReportId) {
+          card.classList.add("selected");
+        }
+
+        const selectButton = document.createElement("button");
+        selectButton.type = "button";
+        selectButton.className = "report-select-button";
+        selectButton.setAttribute("aria-label", `Open report ${report.id}: ${report.issueType}`);
+        selectButton.setAttribute("aria-pressed", report.id === selectedReportId ? "true" : "false");
+        selectButton.innerHTML = `
+          <div>
+            <strong>#${report.id} ${escapeText(report.issueType)}</strong><br>
+            ${escapeText(report.location)} |
+            <span class="${getPriorityClass(report.priority)}">${escapeText(report.priority)}</span> |
+            <span class="${getStatusClass(report.status)}">${escapeText(report.status)}</span>
+          </div>
+        `;
+        selectButton.addEventListener("click", function () {
+          selectedReportId = report.id;
+          renderReports();
+          renderDetails(report.id);
+        });
+        card.appendChild(selectButton);
+
+        // Add one direct status button to the report card.
+        const statusAction = getStatusAction(report.status);
+        const statusButton = document.createElement("button");
+        statusButton.type = "button";
+        statusButton.className = `report-status-button ${statusAction.buttonClass}`;
+        statusButton.innerHTML = `<span aria-hidden="true">${statusAction.icon}</span> ${statusAction.label}`;
+        statusButton.setAttribute("aria-label", `${statusAction.label} report ${report.id}`);
+        statusButton.addEventListener("click", function () {
+          updateStatus(report.id, statusAction.nextStatus, statusButton);
+        });
+        card.appendChild(statusButton);
+
+        reportList.appendChild(card);
+      });
+    }
+
+    // Show details for one report.
+    function renderDetails(reportId) {
+      const report = reports.find(item => item.id === reportId);
+      if (!report) return;
+
+      detailPanel.innerHTML = `
+        <div class="detail"><small>Report ID</small>#${report.id}</div>
+        <div class="detail"><small>Student</small>${escapeText(report.studentName)}</div>
+        <div class="detail"><small>Location</small>${escapeText(report.location)}</div>
+        <div class="detail"><small>Issue Type</small>${escapeText(report.issueType)}</div>
+        <div class="detail"><small>Priority</small><span class="${getPriorityClass(report.priority)}">${escapeText(report.priority)}</span></div>
+        <div class="detail"><small>Status</small><span class="${getStatusClass(report.status)}">${escapeText(report.status)}</span></div>
+        <div class="detail"><small>Description</small>${escapeText(report.description)}</div>
+        <div class="detail"><small>Created</small>${escapeText(report.createdAt)}</div>
+        ${report.photoUrl ? `
+          <div class="detail">
+            <small>Photo</small>
+            <img class="report-photo" src="${escapeText(apiUrl(report.photoUrl))}" alt="Photo for report ${report.id}" loading="lazy">
+          </div>
+        ` : ""}
+        <div class="detail-actions">
+          <button class="pending-button" data-status="Pending" type="button"><span aria-hidden="true">&#9675;</span> Pending</button>
+          <button class="repair-button" data-status="Under Repair" type="button"><span aria-hidden="true">&#8594;</span> Under Repair</button>
+          <button class="resolved-button" data-status="Resolved" type="button"><span aria-hidden="true">&#10003;</span> Resolved</button>
+          <button class="delete-button" data-delete-report type="button"><span aria-hidden="true">&#215;</span> Delete</button>
+        </div>
+      `;
+
+      detailPanel.querySelectorAll("button[data-status]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          updateStatus(report.id, button.dataset.status, button);
+        });
+      });
+
+      const deleteButton = detailPanel.querySelector("button[data-delete-report]");
+      deleteButton.setAttribute("aria-label", `Delete report ${report.id}`);
+      deleteButton.addEventListener("click", function () {
+        deleteReport(report.id);
+      });
+    }
+
+    // Apply filter and sort changes to the report list.
+    function updateReportView() {
+      const selectedReportIsVisible = getVisibleReports().some(function (report) {
+        return report.id === selectedReportId;
+      });
+
+      if (selectedReportId !== null && !selectedReportIsVisible) {
+        selectedReportId = null;
+        detailPanel.textContent = "Select a report to view details.";
+      }
+
+      renderReports();
+    }
+
+    // Load reports from the database API.
+    async function loadReports(reportIdToShow = selectedReportId) {
+      try {
+        const response = await fetch(apiUrl("/api/reports"));
+        if (!response.ok) {
+          throw new Error(await getErrorMessage(response, "Could not load reports."));
+        }
+
+        reports = await response.json();
+        const selectedReport = reports.find(report => report.id === reportIdToShow);
+        selectedReportId = selectedReport ? reportIdToShow : null;
+        renderReports();
+
+        if (selectedReport) {
+          renderDetails(reportIdToShow);
+        } else {
+          detailPanel.textContent = "Select a report to view details.";
+        }
+      } catch (error) {
+        reportList.textContent = error.message;
+      }
+    }
+
+    // Change report status in the database.
+    async function updateStatus(reportId, status, button = null) {
+      const originalButtonContent = button ? button.innerHTML : "";
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Saving...";
+      }
+
+      try {
+        const response = await fetch(apiUrl(`/api/reports/${reportId}/status`), {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ status })
+        });
+
+        if (!response.ok) {
+          detailPanel.textContent = await getErrorMessage(response, "Could not update report status.");
+          return;
+        }
+
+        const updatedReport = await response.json();
+        reports = reports.map(function (report) {
+          return report.id === updatedReport.id ? updatedReport : report;
+        });
+
+        // Show the saved status without reloading the page or loading all reports again.
+        updateReportView();
+        if (selectedReportId === reportId) {
+          renderDetails(reportId);
+        }
+      } catch (error) {
+        detailPanel.textContent = "Could not connect to the server.";
+      } finally {
+        if (button && button.isConnected) {
+          button.disabled = false;
+          button.innerHTML = originalButtonContent;
+        }
+      }
+    }
+
+    // Delete one report from the database.
+    async function deleteReport(reportId) {
+      if (!window.confirm(`Delete report ${reportId}? This cannot be undone.`)) {
+        return;
+      }
+
+      try {
+        const response = await fetch(apiUrl(`/api/reports/${reportId}`), {
+          method: "DELETE"
+        });
+
+        if (response.ok) {
+          reports = reports.filter(function (report) {
+            return report.id !== reportId;
+          });
+          selectedReportId = null;
+          detailPanel.textContent = "Select a report to view details.";
+          updateReportView();
+        } else {
+          detailPanel.textContent = await getErrorMessage(response, "Could not delete report.");
+        }
+      } catch (error) {
+        detailPanel.textContent = "Could not connect to the server.";
+      }
+    }
+
+    // Reload reports when teacher clicks refresh.
+    refreshButton.addEventListener("click", function () {
+      loadReports();
+    });
+
+    // Update reports when a filter or sort value changes.
+    statusFilter.addEventListener("change", updateReportView);
+    sortOrder.addEventListener("change", updateReportView);
+
+    // Load reports when the page opens.
+    loadReports();
+  </script>
+</body>
+</html>
