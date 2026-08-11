@@ -1,0 +1,122 @@
+[
+  {
+    "id": "T01",
+    "test": "Open student page",
+    "expected": "HTTP 200 and report form HTML",
+    "actual": "HTTP 200",
+    "result": "PASS",
+    "evidence": "The student page was served by the Python server."
+  },
+  {
+    "id": "T02",
+    "test": "Open teacher API without key",
+    "expected": "HTTP 403",
+    "actual": "HTTP 403: {\"error\": \"Teacher access required.\"}",
+    "result": "PASS",
+    "evidence": "The report list is blocked without the teacher key."
+  },
+  {
+    "id": "T03",
+    "test": "Submit a valid report",
+    "expected": "HTTP 201 and Pending status",
+    "actual": "HTTP 201, id=101, status=Pending",
+    "result": "PASS",
+    "evidence": "The report was written to the temporary SQLite database."
+  },
+  {
+    "id": "T04",
+    "test": "Load reports with teacher key",
+    "expected": "HTTP 200 and new report returned",
+    "actual": "HTTP 200, reports=2",
+    "result": "PASS",
+    "evidence": "The teacher API returned the saved report."
+  },
+  {
+    "id": "T05",
+    "test": "Reject an unknown status",
+    "expected": "HTTP 400",
+    "actual": "HTTP 400: {\"error\": \"Invalid status.\"}",
+    "result": "PASS",
+    "evidence": "Only Pending, Under Repair, and Resolved are accepted."
+  },
+  {
+    "id": "T06",
+    "test": "Update status and persist it",
+    "expected": "HTTP 200 and SQLite value Under Repair",
+    "actual": "HTTP 200, API=Under Repair, DB=Under Repair",
+    "result": "PASS",
+    "evidence": "The API response and database contained the same status."
+  },
+  {
+    "id": "T07",
+    "test": "Submit an empty required field",
+    "expected": "HTTP 400",
+    "actual": "HTTP 400: {\"error\": \"All fields are required.\"}",
+    "result": "PASS",
+    "evidence": "Server-side validation rejected the request."
+  },
+  {
+    "id": "T08",
+    "test": "Submit an over-length student name",
+    "expected": "HTTP 400",
+    "actual": "HTTP 400: {\"error\": \"studentName is too long.\"}",
+    "result": "PASS",
+    "evidence": "The 80-character boundary was enforced by the server."
+  },
+  {
+    "id": "T09",
+    "test": "Upload text renamed as JPEG",
+    "expected": "HTTP 400",
+    "actual": "HTTP 400: {\"error\": \"The uploaded file is not a valid image.\"}",
+    "result": "PASS",
+    "evidence": "The file signature check rejected a fake extension."
+  },
+  {
+    "id": "T10",
+    "test": "Upload a valid PNG",
+    "expected": "HTTP 201 and random stored file name",
+    "actual": "HTTP 201, photoUrl=/uploads/73ebb255989640169989f083ad413a2a.png",
+    "result": "PASS",
+    "evidence": "The image was stored outside the HTML folder with a random name."
+  },
+  {
+    "id": "T11",
+    "test": "Protect an uploaded photo",
+    "expected": "403 without key; 200 with key",
+    "actual": "without key=403, with key=200",
+    "result": "PASS",
+    "evidence": "Authorised response used private caching and nosniff headers."
+  },
+  {
+    "id": "T12",
+    "test": "Delete a report with a photo",
+    "expected": "HTTP 204 and photo removed",
+    "actual": "HTTP 204, file_exists=False",
+    "result": "PASS",
+    "evidence": "Deleting the database record also removed its uploaded file."
+  },
+  {
+    "id": "T13",
+    "test": "Attempt upload path traversal",
+    "expected": "HTTP 404",
+    "actual": "HTTP 404",
+    "result": "PASS",
+    "evidence": "The uploaded-photo route did not expose another file."
+  },
+  {
+    "id": "T14",
+    "test": "Migrate an old status name",
+    "expected": "Completed becomes Resolved",
+    "actual": "Resolved",
+    "result": "PASS",
+    "evidence": "Existing data was upgraded without deleting the database."
+  },
+  {
+    "id": "T15",
+    "test": "Keep unusual stored values",
+    "expected": "Non-standard values remain readable",
+    "actual": "('ASIA', 'EMOTIONAL DAMAGE', 'FAILER')",
+    "result": "PASS",
+    "evidence": "The Steven He test record remained valid data and did not corrupt storage."
+  }
+]

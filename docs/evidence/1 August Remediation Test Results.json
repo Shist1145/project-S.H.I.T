@@ -1,0 +1,149 @@
+[
+  {
+    "id": "R01",
+    "test": "Serve student and teacher pages with security headers",
+    "expected": "HTTP 200 and no-store, CSP, nosniff, frame, and referrer controls",
+    "actual": "Pages returned HTTP 200 with the expected headers",
+    "result": "PASS"
+  },
+  {
+    "id": "R02",
+    "test": "Protect the teacher report API and hide tracking references",
+    "expected": "403 without key; 200 with key; no trackingReference field",
+    "actual": "Access and field restrictions matched the expectation",
+    "result": "PASS"
+  },
+  {
+    "id": "R03",
+    "test": "Submit a valid report",
+    "expected": "HTTP 201, Pending, and a random 32-character tracking reference",
+    "actual": "The report and valid reference were returned",
+    "result": "PASS"
+  },
+  {
+    "id": "R04",
+    "test": "Track a valid report privately",
+    "expected": "Return only trackingReference, issueType, location, status, and createdAt",
+    "actual": "Only the five limited fields were returned",
+    "result": "PASS"
+  },
+  {
+    "id": "R05",
+    "test": "Reject invalid and unknown tracking references",
+    "expected": "400 for invalid format and 404 for an unknown valid-format reference",
+    "actual": "Both error cases returned the expected status and message",
+    "result": "PASS"
+  },
+  {
+    "id": "R06",
+    "test": "Show a teacher status update through student tracking",
+    "expected": "Tracking changes from Pending to Under Repair after PATCH",
+    "actual": "The tracking response contained Under Repair",
+    "result": "PASS"
+  },
+  {
+    "id": "R07",
+    "test": "Reject missing, null, over-length, and malformed report data",
+    "expected": "HTTP 400 with a clear validation error",
+    "actual": "All invalid requests were rejected",
+    "result": "PASS"
+  },
+  {
+    "id": "R08",
+    "test": "Reject invalid report IDs, status values, and non-object status JSON",
+    "expected": "HTTP 400 without a server exception",
+    "actual": "All invalid cases returned HTTP 400",
+    "result": "PASS"
+  },
+  {
+    "id": "R09",
+    "test": "Delete a report and remove tracking access",
+    "expected": "HTTP 204 followed by tracking HTTP 404",
+    "actual": "The report was deleted and its reference no longer resolved",
+    "result": "PASS"
+  },
+  {
+    "id": "R10",
+    "test": "Reject a text file renamed as JPEG",
+    "expected": "HTTP 400 invalid image",
+    "actual": "File signature validation rejected the upload",
+    "result": "PASS"
+  },
+  {
+    "id": "R11",
+    "test": "Protect and delete a valid uploaded photo",
+    "expected": "403 without key, 200 with key, then file removed on report delete",
+    "actual": "Access control and deletion cleanup passed",
+    "result": "PASS"
+  },
+  {
+    "id": "R12",
+    "test": "Block upload path traversal",
+    "expected": "HTTP 404",
+    "actual": "HTTP 404",
+    "result": "PASS"
+  },
+  {
+    "id": "R13",
+    "test": "Preserve unusual test values",
+    "expected": "ASIA, EMOTIONAL DAMAGE, and FAILER remain readable",
+    "actual": "All unusual values remained readable",
+    "result": "PASS"
+  },
+  {
+    "id": "R14",
+    "test": "Migrate an older database",
+    "expected": "Add photo and tracking fields, create unique index, and change Completed to Resolved",
+    "actual": "All migration outcomes matched the expectation",
+    "result": "PASS"
+  },
+  {
+    "id": "R15",
+    "test": "Parse the Python source",
+    "expected": "No syntax error",
+    "actual": "Python AST parse passed",
+    "result": "PASS"
+  },
+  {
+    "id": "R16",
+    "test": "Verify student tracking and live-region markup",
+    "expected": "Tracking form, pattern, live alerts, live status, and API call are present",
+    "actual": "All required markers were present",
+    "result": "PASS"
+  },
+  {
+    "id": "R17",
+    "test": "Match student HTML boundaries to server validation",
+    "expected": "Required controls and 80/600 character limits",
+    "actual": "HTML controls matched the server boundaries",
+    "result": "PASS"
+  },
+  {
+    "id": "R18",
+    "test": "Verify keyboard-accessible teacher selection and no inline onclick",
+    "expected": "Real select button with label and no inline handlers",
+    "actual": "The accessible button structure was present and inline handlers were absent",
+    "result": "PASS"
+  },
+  {
+    "id": "R19",
+    "test": "Verify confirmed delete and local collection update",
+    "expected": "Confirmation and reports.filter update",
+    "actual": "Both behaviours were present",
+    "result": "PASS"
+  },
+  {
+    "id": "R20",
+    "test": "Parse student JavaScript",
+    "expected": "No syntax error",
+    "actual": "JavaScript syntax PASS",
+    "result": "PASS"
+  },
+  {
+    "id": "R21",
+    "test": "Parse teacher JavaScript",
+    "expected": "No syntax error",
+    "actual": "JavaScript syntax PASS",
+    "result": "PASS"
+  }
+]

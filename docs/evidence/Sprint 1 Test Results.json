@@ -1,0 +1,82 @@
+[
+  {
+    "id": "S1T01",
+    "test": "Load the initial report list",
+    "expected": "One report card",
+    "actual": "1 report card",
+    "result": "PASS",
+    "evidence": "The script rendered the seeded test report when the page loaded."
+  },
+  {
+    "id": "S1T02",
+    "test": "Display unusual priority safely",
+    "expected": "Unknown priority uses high class",
+    "actual": "high",
+    "result": "PASS",
+    "evidence": "The Steven He test value did not break the priority style."
+  },
+  {
+    "id": "S1T03",
+    "test": "Escape HTML-like report text",
+    "expected": "HTML characters are encoded",
+    "actual": "&lt;img src=x onerror=alert(1)&gt; &amp; &quot;test&quot;",
+    "result": "PASS",
+    "evidence": "User text was treated as text instead of HTML."
+  },
+  {
+    "id": "S1T04",
+    "test": "Submit an empty required field",
+    "expected": "Show error and do not add report",
+    "actual": "error=block, reports=1",
+    "result": "PASS",
+    "evidence": "Client-side validation blocked an incomplete report."
+  },
+  {
+    "id": "S1T05",
+    "test": "Submit a valid report",
+    "expected": "Add report 101 with Pending status",
+    "actual": "id=101, status=Pending",
+    "result": "PASS",
+    "evidence": "The form created a new report object and placed it first in the array."
+  },
+  {
+    "id": "S1T06",
+    "test": "Show success after valid submission",
+    "expected": "Success visible and error hidden",
+    "actual": "success=block, error=none",
+    "result": "PASS",
+    "evidence": "The interface gave feedback after a successful submission."
+  },
+  {
+    "id": "S1T07",
+    "test": "Change report status",
+    "expected": "Status becomes In Progress",
+    "actual": "In Progress",
+    "result": "PASS",
+    "evidence": "The array and dashboard counts were redrawn after the change."
+  },
+  {
+    "id": "S1T08",
+    "test": "Update status totals",
+    "expected": "One In Progress report",
+    "actual": 1,
+    "result": "PASS",
+    "evidence": "The status count matched the report array."
+  },
+  {
+    "id": "S1T09",
+    "test": "Delete a report",
+    "expected": "Report 101 is removed",
+    "actual": "[100]",
+    "result": "PASS",
+    "evidence": "The report was removed from the array and the list was redrawn."
+  },
+  {
+    "id": "S1T10",
+    "test": "Generate the next report ID",
+    "expected": "101",
+    "actual": "101",
+    "result": "PASS",
+    "evidence": "The ID function used the highest existing report ID."
+  }
+]

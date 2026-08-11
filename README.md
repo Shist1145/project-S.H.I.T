@@ -124,11 +124,15 @@ project-S.H.I.T/
 
 - `app/` contains the working program.
 - `data/` contains local reports and photos.
-- `docs/` contains assessment documents and portfolio evidence.
+- `docs/` contains local assessment documents plus a curated public Sprint
+  evidence set under `docs/evidence/`.
 - `tests/` contains repeatable API, database, migration, security, accessibility, and static checks.
 - `START.bat` is the normal way to run the prototype.
 
-The `data/` and `docs/` folders are ignored by Git. Reports, uploaded photos, and assessment documents stay on this computer.
+The `data/` folder and unselected assessment documents under `docs/` are
+ignored by Git. Reports, uploaded photos, PowerPoint working copies, assessment
+briefs, and private screenshots stay on this computer. Only the reviewed Sprint
+evidence files listed in `docs/evidence/README.md` are intentionally tracked.
 
 ## Manual Start
 
@@ -175,22 +179,21 @@ old-database migration.
 
 ## Assessment Evidence
 
-The local `docs/evidence/` folder contains the full evidence record. Start with:
+The repository publishes a reviewed subset of the Sprint evidence. Start with
+[`docs/evidence/README.md`](docs/evidence/README.md), which maps each iteration
+to its source commit and explains the evidence boundaries.
 
-- `Portfolio Excellence Completion Pack.md` for requirements, corrected sprint
-  history, testing, implications, evaluation, current Excellence gaps, and the
-  completed PowerPoint correction record;
-- `1 August Remediation Evidence Pack.md` for the tracking, accessibility,
-  security, input-boundary, testing, and portfolio repairs;
-- `1 August Remediation Test Results.json` for the 21 current saved checks; and
-- `Steven Shi - 12TDG Portfolio_ Project Planning & Development - Repaired 1 August 2026.pptx`
-  for the repaired 53-slide portfolio copy.
+The public set includes the Sprint 1, Sprint 2, and Sprint 3 evidence packs and
+test results, the 1 August remediation evidence and 21-check result file, the
+Sprint 4 plan, and repeatable evidence commands. Sprint 1 and Sprint 2 tests are
+clearly labelled as retrospective verification. The Sprint 3/remediation
+implementation is preserved by commit `00100b5`.
 
-The repaired presentation passed slide rendering, visual review, canvas
-overflow, template-fidelity, empty-placeholder, and stale-text checks. The
-original Sprint 3 Updated presentation remains unchanged. Current student/staff
-feedback, another browser or physical device, Git reconciliation, and real
-Sprint 4 evidence are still outstanding and must not be invented.
+Original assessment briefs, feedback forms, PowerPoint working copies, local
+databases, uploaded photos, server logs, and screenshots containing private
+tracking references remain local. Current student/staff feedback, another
+browser or physical device, and later real Sprint 4 refinement evidence are
+still outstanding and must not be invented.
 
 ## Prototype Limits
 

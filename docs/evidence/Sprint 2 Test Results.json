@@ -1,0 +1,114 @@
+[
+  {
+    "id": "S2T01",
+    "test": "Open separate student page",
+    "expected": "HTTP 200",
+    "actual": "HTTP 200",
+    "result": "PASS",
+    "evidence": "The server provided the student submission interface."
+  },
+  {
+    "id": "S2T02",
+    "test": "Open separate teacher page",
+    "expected": "HTTP 200",
+    "actual": "HTTP 200",
+    "result": "PASS",
+    "evidence": "The student and staff workflows used separate pages."
+  },
+  {
+    "id": "S2T03",
+    "test": "Load reports without teacher key",
+    "expected": "HTTP 403",
+    "actual": "HTTP 403: {\"error\": \"Teacher access required.\"}",
+    "result": "PASS",
+    "evidence": "The report list required the prototype teacher key."
+  },
+  {
+    "id": "S2T04",
+    "test": "Submit a valid report",
+    "expected": "HTTP 201 and Pending",
+    "actual": "HTTP 201, id=101, status=Pending",
+    "result": "PASS",
+    "evidence": "The Python API saved the report in SQLite."
+  },
+  {
+    "id": "S2T05",
+    "test": "Submit an empty required field",
+    "expected": "HTTP 400",
+    "actual": "HTTP 400: {\"error\": \"All fields are required.\"}",
+    "result": "PASS",
+    "evidence": "Server-side validation rejected incomplete data."
+  },
+  {
+    "id": "S2T06",
+    "test": "Submit a 601-character description",
+    "expected": "HTTP 400",
+    "actual": "HTTP 400: {\"error\": \"description is too long.\"}",
+    "result": "PASS",
+    "evidence": "The 600-character server boundary was enforced."
+  },
+  {
+    "id": "S2T07",
+    "test": "Submit invalid JSON",
+    "expected": "HTTP 400",
+    "actual": "HTTP 400: {\"error\": \"Invalid report data.\"}",
+    "result": "PASS",
+    "evidence": "The server handled malformed request data without crashing."
+  },
+  {
+    "id": "S2T08",
+    "test": "Change status without teacher key",
+    "expected": "HTTP 403",
+    "actual": "HTTP 403: {\"error\": \"Teacher access required.\"}",
+    "result": "PASS",
+    "evidence": "Teacher actions were blocked without the key."
+  },
+  {
+    "id": "S2T09",
+    "test": "Submit an invalid status",
+    "expected": "HTTP 400",
+    "actual": "HTTP 400: {\"error\": \"Invalid status.\"}",
+    "result": "PASS",
+    "evidence": "Only the three Sprint 2 status values were accepted."
+  },
+  {
+    "id": "S2T10",
+    "test": "Save a status change",
+    "expected": "API and SQLite contain In Progress",
+    "actual": "API=In Progress, DB=In Progress",
+    "result": "PASS",
+    "evidence": "The status change persisted in SQLite."
+  },
+  {
+    "id": "S2T11",
+    "test": "Restart server and load reports",
+    "expected": "Saved report remains available",
+    "actual": "HTTP 200, reports=2",
+    "result": "PASS",
+    "evidence": "The report remained after a server restart and new database connection."
+  },
+  {
+    "id": "S2T12",
+    "test": "Delete a missing report",
+    "expected": "HTTP 404",
+    "actual": "HTTP 404: {\"error\": \"Report not found.\"}",
+    "result": "PASS",
+    "evidence": "The API returned a clear not-found result."
+  },
+  {
+    "id": "S2T13",
+    "test": "Delete an existing report",
+    "expected": "HTTP 204 and row removed",
+    "actual": "HTTP 204, rows=0",
+    "result": "PASS",
+    "evidence": "The teacher API removed the selected SQLite row."
+  },
+  {
+    "id": "S2T14",
+    "test": "Load unusual database values",
+    "expected": "Values remain stored",
+    "actual": "('ASIA', 'EMOTIONAL DAMAGE', 'FAILER')",
+    "result": "PASS",
+    "evidence": "Non-standard test values did not corrupt the database."
+  }
+]
