@@ -1,10 +1,12 @@
 import http.client
 import importlib.util
+import base64
 import json
 import sqlite3
 import tempfile
 import threading
 import unittest
+import zlib
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,6 +17,10 @@ SERVER_FILE = PROJECT_DIR / "app" / "server.py"
 server_spec = importlib.util.spec_from_file_location("school_report_server", SERVER_FILE)
 server_module = importlib.util.module_from_spec(server_spec)
 server_spec.loader.exec_module(server_module)
+
+VALID_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
 
 
 class QuietReportHandler(server_module.ReportServer):
@@ -129,10 +135,13 @@ class AppIntegrationTests(unittest.TestCase):
         self.assertEqual(403, status)
         self.assertEqual("Teacher access required.", data["error"])
 
+        status, _, _ = self.submit_json_report()
+        self.assertEqual(201, status)
+
         status, headers, reports = self.request("GET", "/api/reports?key=teacher123")
         self.assertEqual(200, status)
         self.assertEqual("no-store", headers["cache-control"])
-        self.assertGreaterEqual(len(reports), 1)
+        self.assertEqual(1, len(reports))
         self.assertNotIn("trackingReference", reports[0])
 
     def test_valid_submission_returns_private_tracking_reference(self):
@@ -150,7 +159,7 @@ class AppIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(200, status)
         self.assertEqual(
-            {"trackingReference", "issueType", "location", "status", "createdAt"},
+            {"issueType", "location", "status", "createdAt"},
             set(tracked),
         )
         self.assertEqual("Pending", tracked["status"])
@@ -208,6 +217,56 @@ class AppIntegrationTests(unittest.TestCase):
         self.assertEqual(400, status)
         self.assertEqual("Invalid report data.", data["error"])
 
+        surrogate_body = (
+            b'{"studentName":"\\ud800","location":"Library",'
+            b'"issueType":"Broken furniture","priority":"Medium",'
+            b'"description":"Unsafe chair"}'
+        )
+        status, _, data = self.request(
+            "POST",
+            "/api/reports",
+            surrogate_body,
+            {"Content-Type": "application/json"},
+        )
+        self.assertEqual(400, status)
+        self.assertEqual("Invalid report text.", data["error"])
+
+        status, _, reports = self.request("GET", "/api/reports?key=teacher123")
+        self.assertEqual(200, status)
+        self.assertEqual([], reports)
+
+    def test_json_endpoints_reject_wrong_content_type(self):
+        report_body = json.dumps(self.valid_report()).encode("utf-8")
+        status, _, data = self.request(
+            "POST",
+            "/api/reports",
+            report_body,
+            {"Content-Type": "text/plain"},
+        )
+        self.assertEqual(415, status)
+        self.assertEqual(
+            "Content-Type must be application/json or multipart/form-data.",
+            data["error"],
+        )
+
+        status, _, data = self.request(
+            "POST",
+            "/api/track",
+            json.dumps({"trackingReference": "0" * 32}).encode("utf-8"),
+            {"Content-Type": "text/plain"},
+        )
+        self.assertEqual(415, status)
+        self.assertEqual("Content-Type must be application/json.", data["error"])
+
+        status, _, data = self.request(
+            "PATCH",
+            "/api/reports/100/status?key=teacher123",
+            json.dumps({"status": "Resolved"}).encode("utf-8"),
+            {"Content-Type": "text/plain"},
+        )
+        self.assertEqual(415, status)
+        self.assertEqual("Content-Type must be application/json.", data["error"])
+
         status, _, data = self.submit_json_report(studentName=None)
         self.assertEqual(400, status)
         self.assertEqual("Invalid report data.", data["error"])
@@ -220,6 +279,15 @@ class AppIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(400, status)
         self.assertEqual("Invalid report ID.", data["error"])
+
+        for method, path in (
+            ("PATCH", f"/api/reports/{'9' * 100}/status?key=teacher123"),
+            ("DELETE", f"/api/reports/{'9' * 100}?key=teacher123"),
+        ):
+            body = {"status": "Resolved"} if method == "PATCH" else None
+            status, _, data = self.request(method, path, body)
+            self.assertEqual(400, status)
+            self.assertEqual("Invalid report ID.", data["error"])
 
         status, _, data = self.request(
             "PATCH",
@@ -263,8 +331,89 @@ class AppIntegrationTests(unittest.TestCase):
         self.assertEqual(400, status)
         self.assertEqual("The uploaded file is not a valid image.", data["error"])
 
+    def test_incomplete_image_structures_are_rejected(self):
+        def png_chunk(chunk_type, chunk_data):
+            crc = zlib.crc32(chunk_type)
+            crc = zlib.crc32(chunk_data, crc) & 0xFFFFFFFF
+            return (
+                len(chunk_data).to_bytes(4, "big")
+                + chunk_type
+                + chunk_data
+                + crc.to_bytes(4, "big")
+            )
+
+        empty_idat_png = (
+            b"\x89PNG\r\n\x1a\n"
+            + png_chunk(
+                b"IHDR",
+                (1).to_bytes(4, "big")
+                + (1).to_bytes(4, "big")
+                + b"\x08\x02\x00\x00\x00",
+            )
+            + png_chunk(b"IDAT", b"")
+            + png_chunk(b"IEND", b"")
+        )
+
+        empty_scan_jpeg = (
+            b"\xff\xd8"
+            + b"\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00"
+            + b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"
+            + b"\xff\xd9"
+        )
+
+        vp8_header = (
+            b"\x30\x00\x00\x9d\x01\x2a\x01\x00\x01\x00"
+        )
+        vp8_chunk = b"VP8 " + len(vp8_header).to_bytes(4, "little") + vp8_header
+        vp8_without_payload = (
+            b"RIFF"
+            + (len(vp8_chunk) + 4).to_bytes(4, "little")
+            + b"WEBP"
+            + vp8_chunk
+        )
+
+        vp8l_header = b"\x2f\x00\x00\x00\x00"
+        vp8l_chunk = b"VP8L" + len(vp8l_header).to_bytes(4, "little") + vp8l_header
+        vp8l_without_payload = (
+            b"RIFF"
+            + (len(vp8l_chunk) + 4).to_bytes(4, "little")
+            + b"WEBP"
+            + vp8l_chunk
+            + b"\x00"
+        )
+
+        vp8x_chunk = b"VP8X" + (10).to_bytes(4, "little") + (b"\x00" * 10)
+        vp8x_without_image = (
+            b"RIFF"
+            + (len(vp8x_chunk) + 4).to_bytes(4, "little")
+            + b"WEBP"
+            + vp8x_chunk
+        )
+
+        incomplete_images = (
+            ("header-only.png", "image/png", b"\x89PNG\r\n\x1a\nnot-an-image"),
+            ("empty-image-data.png", "image/png", empty_idat_png),
+            ("empty-scan.jpg", "image/jpeg", empty_scan_jpeg),
+            ("empty-vp8.webp", "image/webp", vp8_without_payload),
+            ("empty-vp8l.webp", "image/webp", vp8l_without_payload),
+            ("header-only.webp", "image/webp", vp8x_without_image),
+        )
+        for filename, media_type, payload in incomplete_images:
+            with self.subTest(filename=filename):
+                body, content_type = build_multipart(
+                    self.valid_report(),
+                    (filename, media_type, payload),
+                )
+                status, _, data = self.request(
+                    "POST", "/api/reports", body, {"Content-Type": content_type}
+                )
+                self.assertEqual(400, status)
+                self.assertEqual(
+                    "The uploaded file is not a valid image.", data["error"]
+                )
+
     def test_valid_photo_is_protected_and_deleted_with_report(self):
-        png_data = b"\x89PNG\r\n\x1a\n" + b"test-image-data"
+        png_data = VALID_PNG
         body, content_type = build_multipart(
             self.valid_report(),
             ("evidence.png", "image/png", png_data),
@@ -298,13 +447,26 @@ class AppIntegrationTests(unittest.TestCase):
         status, _, _ = self.request("GET", "/uploads/../server.py?key=teacher123")
         self.assertEqual(404, status)
 
-    def test_unusual_seed_values_remain_readable(self):
+    def test_new_database_starts_empty_and_unusual_fixture_remains_readable(self):
         status, _, reports = self.request("GET", "/api/reports?key=teacher123")
         self.assertEqual(200, status)
-        seed = next(report for report in reports if report["studentName"] == "Steven He")
-        self.assertEqual("ASIA", seed["location"])
-        self.assertEqual("EMOTIONAL DAMAGE", seed["issueType"])
-        self.assertEqual("FAILER", seed["priority"])
+        self.assertEqual([], reports)
+
+        status, _, created = self.submit_json_report(
+            studentName="Robustness Fixture",
+            location="ASIA",
+            issueType="EMOTIONAL DAMAGE",
+            priority="FAILER",
+            description="Temporary unusual-value regression fixture.",
+        )
+        self.assertEqual(201, status)
+
+        status, _, reports = self.request("GET", "/api/reports?key=teacher123")
+        self.assertEqual(200, status)
+        stored = next(report for report in reports if report["id"] == created["id"])
+        self.assertEqual("ASIA", stored["location"])
+        self.assertEqual("EMOTIONAL DAMAGE", stored["issueType"])
+        self.assertEqual("FAILER", stored["priority"])
 
 
 class MigrationTests(unittest.TestCase):

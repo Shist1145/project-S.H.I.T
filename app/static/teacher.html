@@ -56,6 +56,7 @@
     }
 
     button,
+    input,
     select {
       font: inherit;
     }
@@ -67,12 +68,14 @@
       margin-top: 8px;
       margin-right: 6px;
       padding: 8px 11px;
+      min-height: 44px;
       border: 1px solid var(--border);
       background: white;
       cursor: pointer;
     }
 
     button:focus-visible,
+    input:focus-visible,
     select:focus-visible {
       outline: 2px solid var(--brand);
       outline-offset: 2px;
@@ -87,6 +90,62 @@
       margin: 0;
       border-color: var(--primary);
       color: var(--primary);
+    }
+
+    /* Accessible in-page teacher access instead of a blocking browser prompt. */
+    .access-panel {
+      max-width: 520px;
+      margin: 44px auto;
+    }
+
+    .access-form {
+      display: grid;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    .access-form label {
+      font-weight: bold;
+    }
+
+    .access-form input {
+      width: 100%;
+      min-height: 44px;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      font-size: 16px;
+    }
+
+    .access-form button {
+      justify-self: start;
+      margin-top: 4px;
+    }
+
+    .field-note {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .message {
+      margin: 14px 0 0;
+      padding: 10px;
+      border: 1px solid var(--border);
+      background: white;
+    }
+
+    .message-error {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .dashboard-message {
+      color: var(--primary);
+    }
+
+    .dashboard-message[data-error="true"] {
+      border-color: var(--danger);
+      color: var(--danger);
     }
 
     /* Report filter and sort controls. */
@@ -110,6 +169,7 @@
 
     .control select {
       min-width: 160px;
+      min-height: 44px;
       padding: 8px 11px;
       border: 1px solid var(--border);
       background: white;
@@ -283,7 +343,25 @@
     <p>Use this page to review, update, and delete student reports.</p>
   </header>
 
-  <div class="page-shell">
+  <main id="teacherAccessPanel" class="page-shell">
+    <section class="panel access-panel" aria-labelledby="teacherAccessHeading">
+      <h2 id="teacherAccessHeading">Teacher Access</h2>
+      <p>Enter the shared prototype passcode to open the dashboard. This is a classroom prototype, not a personal account or production login.</p>
+      <p id="teacherAccessError" class="message message-error" role="alert" aria-live="assertive" aria-atomic="true" hidden>Passcode not accepted. Try again.</p>
+
+      <form id="teacherAccessForm" class="access-form" novalidate>
+        <label for="teacherKeyInput">Prototype teacher passcode</label>
+        <input id="teacherKeyInput" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required />
+        <button id="teacherAccessButton" type="submit">Open Dashboard</button>
+      </form>
+
+      <p class="field-note">The passcode is kept only in this page session and is not saved in browser storage.</p>
+    </section>
+  </main>
+
+  <div id="dashboardShell" class="page-shell" hidden>
+    <p id="dashboardMessage" class="message dashboard-message" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+
     <section class="toolbar" aria-label="Report controls">
       <button id="refreshButton" type="button"><span aria-hidden="true">&#8635;</span> Refresh</button>
 
@@ -328,14 +406,26 @@
 
   <script>
     // Get page elements.
+    const teacherAccessPanel = document.getElementById("teacherAccessPanel");
+    const teacherAccessForm = document.getElementById("teacherAccessForm");
+    const teacherKeyInput = document.getElementById("teacherKeyInput");
+    const teacherAccessButton = document.getElementById("teacherAccessButton");
+    const teacherAccessError = document.getElementById("teacherAccessError");
+    const dashboardShell = document.getElementById("dashboardShell");
+    const dashboardMessage = document.getElementById("dashboardMessage");
     const reportList = document.getElementById("reportList");
     const detailPanel = document.getElementById("detailPanel");
     const refreshButton = document.getElementById("refreshButton");
     const statusFilter = document.getElementById("statusFilter");
     const sortOrder = document.getElementById("sortOrder");
 
-    // Read teacher key from the URL.
-    const teacherKey = new URLSearchParams(window.location.search).get("key") || prompt("Teacher key");
+    // Read a legacy launch key, then remove it from the visible page URL.
+    const initialUrl = new URL(window.location.href);
+    let teacherKey = initialUrl.searchParams.get("key") || "";
+    if (initialUrl.searchParams.has("key")) {
+      initialUrl.searchParams.delete("key");
+      window.history.replaceState({}, "", `${initialUrl.pathname}${initialUrl.search}${initialUrl.hash}`);
+    }
 
     // Store reports loaded from the server.
     let reports = [];
@@ -344,6 +434,30 @@
     // Add teacher key to API requests.
     function apiUrl(path) {
       return `${path}?key=${encodeURIComponent(teacherKey || "")}`;
+    }
+
+    // Show the in-page passcode form with a recoverable error state.
+    function showTeacherAccess(message = "") {
+      dashboardShell.hidden = true;
+      teacherAccessPanel.hidden = false;
+      teacherAccessError.textContent = message;
+      teacherAccessError.hidden = !message;
+      teacherKeyInput.focus();
+    }
+
+    // Show the dashboard after the server accepts the prototype passcode.
+    function showDashboard() {
+      teacherAccessPanel.hidden = true;
+      dashboardShell.hidden = false;
+      teacherAccessError.hidden = true;
+    }
+
+    // Announce saved actions and failures without destroying report details.
+    function showDashboardMessage(message, isError = false) {
+      dashboardMessage.textContent = message;
+      dashboardMessage.dataset.error = isError ? "true" : "false";
+      dashboardMessage.setAttribute("role", isError ? "alert" : "status");
+      dashboardMessage.hidden = !message;
     }
 
     // Read the server error message.
@@ -558,10 +672,22 @@
       renderReports();
     }
 
-    // Load reports from the database API.
-    async function loadReports(reportIdToShow = selectedReportId) {
+    // Load reports from the database API and return whether access succeeded.
+    async function loadReports(reportIdToShow = selectedReportId, accessAttempt = false) {
+      const originalRefreshContent = refreshButton.innerHTML;
+      refreshButton.disabled = true;
+      refreshButton.textContent = accessAttempt ? "Checking..." : "Refreshing...";
+      reportList.setAttribute("aria-busy", "true");
+
       try {
         const response = await fetch(apiUrl("/api/reports"));
+        if (response.status === 403) {
+          teacherKey = "";
+          reports = [];
+          selectedReportId = null;
+          showTeacherAccess("Passcode not accepted. Try again.");
+          return false;
+        }
         if (!response.ok) {
           throw new Error(await getErrorMessage(response, "Could not load reports."));
         }
@@ -576,8 +702,24 @@
         } else {
           detailPanel.textContent = "Select a report to view details.";
         }
+
+        showDashboard();
+        showDashboardMessage(
+          reports.length === 1 ? "Loaded 1 report." : `Loaded ${reports.length} reports.`
+        );
+        return true;
       } catch (error) {
-        reportList.textContent = error.message;
+        if (accessAttempt || dashboardShell.hidden) {
+          teacherKey = "";
+          showTeacherAccess("Could not connect to the report server. Try again when it is running.");
+        } else {
+          showDashboardMessage(`${error.message} Existing report data may be out of date.`, true);
+        }
+        return false;
+      } finally {
+        refreshButton.disabled = false;
+        refreshButton.innerHTML = originalRefreshContent;
+        reportList.setAttribute("aria-busy", "false");
       }
     }
 
@@ -599,7 +741,10 @@
         });
 
         if (!response.ok) {
-          detailPanel.textContent = await getErrorMessage(response, "Could not update report status.");
+          showDashboardMessage(
+            await getErrorMessage(response, "Could not update report status."),
+            true
+          );
           return;
         }
 
@@ -613,8 +758,9 @@
         if (selectedReportId === reportId) {
           renderDetails(reportId);
         }
+        showDashboardMessage(`Report ${reportId} status changed to ${status}.`);
       } catch (error) {
-        detailPanel.textContent = "Could not connect to the server.";
+        showDashboardMessage("Could not connect to the server.", true);
       } finally {
         if (button && button.isConnected) {
           button.disabled = false;
@@ -641,11 +787,15 @@
           selectedReportId = null;
           detailPanel.textContent = "Select a report to view details.";
           updateReportView();
+          showDashboardMessage(`Report ${reportId} deleted.`);
         } else {
-          detailPanel.textContent = await getErrorMessage(response, "Could not delete report.");
+          showDashboardMessage(
+            await getErrorMessage(response, "Could not delete report."),
+            true
+          );
         }
       } catch (error) {
-        detailPanel.textContent = "Could not connect to the server.";
+        showDashboardMessage("Could not connect to the server.", true);
       }
     }
 
@@ -654,12 +804,45 @@
       loadReports();
     });
 
+    // Check the shared prototype passcode without a blocking browser prompt.
+    teacherAccessForm.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const enteredKey = teacherKeyInput.value.trim();
+      if (!enteredKey) {
+        showTeacherAccess("Enter the prototype teacher passcode.");
+        return;
+      }
+
+      teacherKey = enteredKey;
+      teacherAccessButton.disabled = true;
+      teacherAccessButton.textContent = "Checking...";
+      teacherAccessError.hidden = true;
+      try {
+        const accessGranted = await loadReports(null, true);
+        if (accessGranted) {
+          teacherKeyInput.value = "";
+        }
+      } finally {
+        teacherAccessButton.disabled = false;
+        teacherAccessButton.textContent = "Open Dashboard";
+      }
+    });
+
+    teacherKeyInput.addEventListener("input", function () {
+      teacherAccessError.hidden = true;
+    });
+
     // Update reports when a filter or sort value changes.
     statusFilter.addEventListener("change", updateReportView);
     sortOrder.addEventListener("change", updateReportView);
 
-    // Load reports when the page opens.
-    loadReports();
+    // Use a legacy launch key once, or wait for the accessible in-page form.
+    if (teacherKey) {
+      teacherAccessPanel.hidden = true;
+      loadReports(null, true);
+    } else {
+      showTeacherAccess();
+    }
   </script>
 </body>
 </html>

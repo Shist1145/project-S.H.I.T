@@ -91,12 +91,20 @@
 
     input,
     select,
+    textarea,
+    button {
+      font: inherit;
+    }
+
+    input:not([type="checkbox"]),
+    select,
     textarea {
       width: 100%;
       max-width: 480px;
+      min-height: 44px;
       padding: 8px;
       border: 1px solid var(--border);
-      font-size: 15px;
+      font-size: 16px;
     }
 
     input[type="file"] {
@@ -111,6 +119,7 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      min-height: 44px;
       padding: 9px 13px;
       border: 1px solid var(--primary);
       background: var(--primary);
@@ -131,8 +140,22 @@
     }
 
     button:disabled {
-      cursor: wait;
+      cursor: not-allowed;
       opacity: 0.65;
+    }
+
+    button[data-busy="true"] {
+      cursor: wait;
+    }
+
+    .secondary-button {
+      border-color: var(--primary);
+      background: white;
+      color: var(--primary);
+    }
+
+    .secondary-button:hover {
+      background: #e7f4ee;
     }
 
     /* Photo preview area. */
@@ -202,6 +225,39 @@
       font-weight: bold;
     }
 
+    .tracking-reference-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .tracking-reference-actions button {
+      margin-top: 0;
+    }
+
+    .tracking-save-confirmation {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 12px;
+      max-width: 480px;
+    }
+
+    .tracking-save-confirmation input {
+      width: auto;
+      margin: 2px 0 0;
+    }
+
+    #trackingSaveStatus {
+      min-height: 18px;
+    }
+
+    #submitHelp[data-ready="true"] {
+      color: var(--success);
+      font-weight: bold;
+    }
+
     .tracking-result dl {
       margin: 0;
     }
@@ -254,7 +310,8 @@
 
         <form id="reportForm">
         <label for="studentName">Student name</label>
-        <input id="studentName" type="text" maxlength="80" autocomplete="name" placeholder="Example: Xukun Cai" required />
+        <input id="studentName" type="text" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Example: Xukun Cai" required />
+        <p class="field-note">The name is included in the passcode-protected teacher report details for this prototype.</p>
 
         <label for="location">Location</label>
         <select id="location" required>
@@ -305,20 +362,30 @@
 
         <label for="photo">Photo (optional)</label>
         <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" />
-        <p class="field-note">JPEG, PNG, or WebP. Maximum size: 5 MB.</p>
+        <p class="field-note">JPEG, PNG, or WebP. Maximum size: 5 MB. Saved photos require the prototype teacher passcode.</p>
 
         <div id="photoPreview" class="photo-preview">
           <img id="photoPreviewImage" alt="Selected report photo preview" />
           <button id="removePhotoButton" type="button"><span aria-hidden="true">&#215;</span> Remove photo</button>
         </div>
 
-        <button id="submitButton" type="submit"><span aria-hidden="true">+</span> Submit Report</button>
+        <button id="submitButton" type="submit" aria-describedby="submitHelp" disabled><span aria-hidden="true">+</span> Submit Report</button>
+        <p id="submitHelp" class="field-note">Complete all required fields to enable submission.</p>
         </form>
 
-        <div id="createdTrackingBox" class="tracking-reference-box" role="status" aria-live="polite" hidden>
+        <div id="createdTrackingBox" class="tracking-reference-box" role="status" aria-live="polite" tabindex="-1" hidden>
           <strong>Private tracking reference</strong>
           <code id="createdTrackingReference"></code>
-          <p>Keep this reference. It is required to check the report status and should not be shared publicly.</p>
+          <p>Save this reference now. The prototype cannot recover it later, and it should not be shared publicly.</p>
+          <div class="tracking-reference-actions" aria-label="Private tracking reference save options">
+            <button id="copyTrackingReferenceButton" class="secondary-button" type="button">Copy reference</button>
+            <button id="downloadTrackingReferenceButton" class="secondary-button" type="button">Download reminder</button>
+          </div>
+          <label class="tracking-save-confirmation" for="trackingReferenceSaved">
+            <input id="trackingReferenceSaved" type="checkbox" />
+            <span>I have copied, downloaded, or safely written down this private reference.</span>
+          </label>
+          <p id="trackingSaveStatus" class="field-note" role="status" aria-live="polite"></p>
         </div>
       </section>
 
@@ -341,7 +408,7 @@
             aria-describedby="trackingHelp"
             required
           />
-          <p id="trackingHelp" class="field-note">A tracking reference contains 32 letters and numbers.</p>
+          <p id="trackingHelp" class="field-note">A tracking reference has 32 characters using numbers 0–9 and letters a–f.</p>
           <button id="trackButton" type="submit"><span aria-hidden="true">&#128269;</span> Check Status</button>
         </form>
 
@@ -372,8 +439,13 @@
     const photoPreviewImage = document.getElementById("photoPreviewImage");
     const removePhotoButton = document.getElementById("removePhotoButton");
     const submitButton = document.getElementById("submitButton");
+    const submitHelp = document.getElementById("submitHelp");
     const createdTrackingBox = document.getElementById("createdTrackingBox");
     const createdTrackingReference = document.getElementById("createdTrackingReference");
+    const copyTrackingReferenceButton = document.getElementById("copyTrackingReferenceButton");
+    const downloadTrackingReferenceButton = document.getElementById("downloadTrackingReferenceButton");
+    const trackingReferenceSaved = document.getElementById("trackingReferenceSaved");
+    const trackingSaveStatus = document.getElementById("trackingSaveStatus");
     const trackingForm = document.getElementById("trackingForm");
     const trackingReferenceInput = document.getElementById("trackingReference");
     const trackingError = document.getElementById("trackingError");
@@ -386,6 +458,8 @@
     const maxPhotoBytes = 5 * 1024 * 1024;
     const allowedPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
     let photoPreviewUrl = null;
+    let submissionIsRunning = false;
+    let createdReferenceWasSaved = true;
 
     // Show an error message.
     function showError(message) {
@@ -404,6 +478,117 @@
       createdTrackingReference.textContent = trackingReference;
       createdTrackingBox.hidden = false;
       trackingReferenceInput.value = trackingReference;
+      trackingReferenceSaved.checked = false;
+      createdReferenceWasSaved = false;
+      trackingSaveStatus.textContent = "Save or confirm the reference before leaving this page or submitting another report.";
+      createdTrackingBox.focus();
+      updateSubmitAvailability();
+    }
+
+    // Read and trim the required report values in one place.
+    function getReportValues() {
+      return {
+        studentName: document.getElementById("studentName").value.trim(),
+        location: document.getElementById("location").value,
+        issueType: document.getElementById("issueType").value,
+        priority: document.getElementById("priority").value,
+        description: document.getElementById("description").value.trim()
+      };
+    }
+
+    // Keep the submit control aligned with required fields and the reference safety gate.
+    function updateSubmitAvailability() {
+      const report = getReportValues();
+      const requiredValuesExist = Object.values(report).every(Boolean);
+      const photo = photoInput.files[0] || null;
+      const currentReferenceNeedsSaving = !createdTrackingBox.hidden && !createdReferenceWasSaved;
+      const ready = (
+        requiredValuesExist
+        && reportForm.checkValidity()
+        && !getPhotoError(photo)
+        && !currentReferenceNeedsSaving
+      );
+
+      submitButton.disabled = submissionIsRunning || !ready;
+      submitButton.dataset.busy = submissionIsRunning ? "true" : "false";
+
+      if (submissionIsRunning) {
+        submitHelp.textContent = "Submitting the report...";
+        submitHelp.dataset.ready = "false";
+      } else if (currentReferenceNeedsSaving) {
+        submitHelp.textContent = "Save or confirm the current tracking reference before submitting another report.";
+        submitHelp.dataset.ready = "false";
+      } else if (ready) {
+        submitHelp.textContent = "Ready to submit.";
+        submitHelp.dataset.ready = "true";
+      } else {
+        submitHelp.textContent = "Complete all required fields to enable submission.";
+        submitHelp.dataset.ready = "false";
+      }
+    }
+
+    // Mark the current reference as saved without storing the private value in the browser.
+    function markCreatedReferenceSaved(message) {
+      trackingReferenceSaved.checked = true;
+      createdReferenceWasSaved = true;
+      trackingSaveStatus.textContent = message;
+      updateSubmitAvailability();
+    }
+
+    // Copy text on browsers that do not expose the modern clipboard API.
+    function copyTextFallback(text) {
+      const temporaryInput = document.createElement("textarea");
+      temporaryInput.value = text;
+      temporaryInput.setAttribute("readonly", "");
+      temporaryInput.style.position = "fixed";
+      temporaryInput.style.opacity = "0";
+      document.body.appendChild(temporaryInput);
+      temporaryInput.select();
+      const copied = document.execCommand("copy");
+      temporaryInput.remove();
+      return copied;
+    }
+
+    // Copy the private reference only after the student chooses this action.
+    async function copyCreatedTrackingReference() {
+      const reference = createdTrackingReference.textContent.trim();
+      if (!reference) return;
+
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(reference);
+        } else if (!copyTextFallback(reference)) {
+          throw new Error("Copy was not available.");
+        }
+        markCreatedReferenceSaved("Reference copied. Keep it private.");
+      } catch (error) {
+        trackingSaveStatus.textContent = "Copy was blocked. Use Download reminder or write the reference down, then tick the confirmation.";
+      }
+    }
+
+    // Download a small local reminder without sending the reference anywhere else.
+    function downloadCreatedTrackingReference() {
+      const reference = createdTrackingReference.textContent.trim();
+      if (!reference) return;
+
+      const reminder = [
+        "School infrastructure report",
+        `Private tracking reference: ${reference}`,
+        "Keep this file private. Use the student page to check issue, location, time, and status.",
+        "This prototype cannot recover a lost reference."
+      ].join("\n");
+      const reminderBlob = new Blob([reminder], { type: "text/plain;charset=utf-8" });
+      const downloadUrl = URL.createObjectURL(reminderBlob);
+      const downloadLink = document.createElement("a");
+      downloadLink.href = downloadUrl;
+      downloadLink.download = `school-report-reference-${reference.slice(0, 8)}.txt`;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.setTimeout(function () {
+        URL.revokeObjectURL(downloadUrl);
+      }, 0);
+      markCreatedReferenceSaved("Reference reminder downloaded. Keep the file private.");
     }
 
     // Choose a status class for the tracking result.
@@ -455,6 +640,7 @@
       photoInput.value = "";
       photoPreviewImage.removeAttribute("src");
       photoPreview.style.display = "none";
+      updateSubmitAvailability();
     }
 
     // Show a local preview when a photo is selected.
@@ -485,6 +671,28 @@
     // Remove the photo when the remove button is used.
     removePhotoButton.addEventListener("click", clearPhoto);
 
+    // Enable submission only when the form is complete and the previous reference is safe.
+    reportForm.addEventListener("input", updateSubmitAvailability);
+    reportForm.addEventListener("change", updateSubmitAvailability);
+
+    copyTrackingReferenceButton.addEventListener("click", copyCreatedTrackingReference);
+    downloadTrackingReferenceButton.addEventListener("click", downloadCreatedTrackingReference);
+    trackingReferenceSaved.addEventListener("change", function () {
+      createdReferenceWasSaved = trackingReferenceSaved.checked;
+      trackingSaveStatus.textContent = createdReferenceWasSaved
+        ? "Reference marked as saved. Keep it private."
+        : "Save or confirm the reference before leaving this page or submitting another report.";
+      updateSubmitAvailability();
+    });
+
+    // Warn before a refresh or close would remove an unsaved private reference from the page.
+    window.addEventListener("beforeunload", function (event) {
+      if (!createdTrackingBox.hidden && !createdReferenceWasSaved) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    });
+
     // Read the server error message.
     async function getErrorMessage(response, fallbackMessage) {
       try {
@@ -499,16 +707,17 @@
     reportForm.addEventListener("submit", async function (event) {
       event.preventDefault();
 
-      const report = {
-        studentName: document.getElementById("studentName").value.trim(),
-        location: document.getElementById("location").value,
-        issueType: document.getElementById("issueType").value,
-        priority: document.getElementById("priority").value,
-        description: document.getElementById("description").value.trim()
-      };
+      const report = getReportValues();
 
-      if (!report.studentName || !report.location || !report.issueType || !report.priority || !report.description) {
+      if (!Object.values(report).every(Boolean) || !reportForm.checkValidity()) {
         showError("Please complete all fields.");
+        updateSubmitAvailability();
+        return;
+      }
+
+      if (!createdTrackingBox.hidden && !createdReferenceWasSaved) {
+        showError("Save or confirm the current tracking reference before submitting another report.");
+        updateSubmitAvailability();
         return;
       }
 
@@ -527,11 +736,11 @@
         formData.append("photo", photo, photo.name);
       }
 
-      submitButton.disabled = true;
+      submissionIsRunning = true;
       submitButton.textContent = "Submitting...";
+      updateSubmitAvailability();
       errorMessage.style.display = "none";
       successMessage.style.display = "none";
-      createdTrackingBox.hidden = true;
 
       try {
         const response = await fetch("/api/reports", {
@@ -551,8 +760,9 @@
       } catch (error) {
         showError("Could not connect to the server. Open the page from http://127.0.0.1:8000/student.");
       } finally {
-        submitButton.disabled = false;
+        submissionIsRunning = false;
         submitButton.innerHTML = '<span aria-hidden="true">+</span> Submit Report';
+        updateSubmitAvailability();
       }
     });
 
@@ -593,6 +803,8 @@
         trackButton.innerHTML = '<span aria-hidden="true">&#128269;</span> Check Status';
       }
     });
+
+    updateSubmitAvailability();
   </script>
 </body>
 </html>

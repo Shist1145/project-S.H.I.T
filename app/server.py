@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 import json
 import sqlite3
+import zlib
 from datetime import datetime
 from uuid import uuid4
 
@@ -39,6 +40,11 @@ MAX_FIELD_LENGTHS = {
 }
 VALID_STATUSES = ("Pending", "Under Repair", "Resolved")
 TRACKING_REFERENCE_LENGTH = 32
+MAX_SQLITE_INTEGER = (2 ** 63) - 1
+JPEG_START_OF_FRAME_MARKERS = {
+    0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+    0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF,
+}
 
 
 # Create one private reference for student status tracking.
@@ -114,7 +120,7 @@ def migrate_report_data(connection):
     )
 
 
-# Create table, update old data, and add test data.
+# Create the table and update old saved data without inserting fake reports.
 def init_database():
     DATA_DIR.mkdir(exist_ok=True)
     UPLOAD_DIR.mkdir(exist_ok=True)
@@ -139,29 +145,6 @@ def init_database():
 
         migrate_report_data(connection)
 
-        report_count = connection.execute("SELECT COUNT(*) FROM reports").fetchone()[0]
-        if report_count == 0:
-            connection.execute(
-                """
-                INSERT INTO reports (
-                    id, student_name, location, issue_type, priority,
-                    description, status, tracking_token, created_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    100,
-                    "Steven He",
-                    "ASIA",
-                    "EMOTIONAL DAMAGE",
-                    "FAILER",
-                    "WHY YOU NEED CALCULATOR? USE YOUR BRAIN, IT SHOULD GO RING RING!!!",
-                    "Pending",
-                    generate_tracking_reference(),
-                    "EMOTION_TEST",
-                ),
-            )
-
 
 # Change database row names to JavaScript names.
 def row_to_report(row):
@@ -181,7 +164,6 @@ def row_to_report(row):
 # Return only the limited fields a student needs to track progress.
 def row_to_tracking_result(row):
     return {
-        "trackingReference": row["tracking_token"],
         "issueType": row["issue_type"],
         "location": row["location"],
         "status": row["status"],
@@ -205,19 +187,227 @@ def database_error_message(error):
     return f"Database error: {error}"
 
 
-# Check that uploaded bytes match the selected image type.
-def photo_signature_is_valid(photo_data, content_type):
-    if content_type == "image/jpeg":
-        return photo_data.startswith(b"\xff\xd8\xff")
-    if content_type == "image/png":
-        return photo_data.startswith(b"\x89PNG\r\n\x1a\n")
-    if content_type == "image/webp":
-        return (
-            len(photo_data) >= 12
-            and photo_data.startswith(b"RIFF")
-            and photo_data[8:12] == b"WEBP"
-        )
+# Check the complete PNG chunk structure, including CRCs and dimensions.
+def png_file_is_valid(photo_data):
+    if not photo_data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return False
+
+    position = 8
+    saw_header = False
+    image_data_bytes = 0
+    while position + 12 <= len(photo_data):
+        chunk_length = int.from_bytes(photo_data[position:position + 4], "big")
+        chunk_type = photo_data[position + 4:position + 8]
+        chunk_start = position + 8
+        chunk_end = chunk_start + chunk_length
+        crc_end = chunk_end + 4
+        if chunk_end < chunk_start or crc_end > len(photo_data):
+            return False
+
+        chunk_data = photo_data[chunk_start:chunk_end]
+        saved_crc = int.from_bytes(photo_data[chunk_end:crc_end], "big")
+        calculated_crc = zlib.crc32(chunk_type)
+        calculated_crc = zlib.crc32(chunk_data, calculated_crc) & 0xFFFFFFFF
+        if saved_crc != calculated_crc:
+            return False
+
+        if not saw_header:
+            if chunk_type != b"IHDR" or chunk_length != 13:
+                return False
+            width = int.from_bytes(chunk_data[0:4], "big")
+            height = int.from_bytes(chunk_data[4:8], "big")
+            if width == 0 or height == 0:
+                return False
+            saw_header = True
+        elif chunk_type == b"IHDR":
+            return False
+
+        if chunk_type == b"IDAT":
+            image_data_bytes += chunk_length
+        if chunk_type == b"IEND":
+            return (
+                chunk_length == 0
+                and saw_header
+                and image_data_bytes > 0
+                and crc_end == len(photo_data)
+            )
+
+        position = crc_end
+
     return False
+
+
+# Check JPEG segment lengths, dimensions, scan data, and the final marker.
+def jpeg_file_is_valid(photo_data):
+    if len(photo_data) < 12 or not photo_data.startswith(b"\xff\xd8"):
+        return False
+
+    position = 2
+    saw_dimensions = False
+    saw_scan = False
+    while position < len(photo_data):
+        if photo_data[position] != 0xFF:
+            return False
+
+        while position < len(photo_data) and photo_data[position] == 0xFF:
+            position += 1
+        if position >= len(photo_data):
+            return False
+
+        marker = photo_data[position]
+        position += 1
+        if marker == 0xD9:
+            return saw_dimensions and saw_scan and position == len(photo_data)
+        if marker == 0xD8:
+            return False
+        if marker == 0x01 or 0xD0 <= marker <= 0xD7:
+            continue
+        if position + 2 > len(photo_data):
+            return False
+
+        segment_length = int.from_bytes(photo_data[position:position + 2], "big")
+        segment_end = position + segment_length
+        if segment_length < 2 or segment_end > len(photo_data):
+            return False
+        segment_data = photo_data[position + 2:segment_end]
+
+        if marker in JPEG_START_OF_FRAME_MARKERS:
+            if len(segment_data) < 6:
+                return False
+            height = int.from_bytes(segment_data[1:3], "big")
+            width = int.from_bytes(segment_data[3:5], "big")
+            component_count = segment_data[5]
+            if (
+                width == 0
+                or height == 0
+                or component_count == 0
+                or len(segment_data) != 6 + (3 * component_count)
+            ):
+                return False
+            saw_dimensions = True
+
+        position = segment_end
+        if marker != 0xDA:
+            continue
+
+        if len(segment_data) < 6:
+            return False
+        scan_component_count = segment_data[0]
+        if (
+            scan_component_count == 0
+            or len(segment_data) != 1 + (2 * scan_component_count) + 3
+        ):
+            return False
+
+        saw_scan = True
+        scan_data_bytes = 0
+        while position < len(photo_data):
+            if photo_data[position] != 0xFF:
+                scan_data_bytes += 1
+                position += 1
+                continue
+
+            marker_start = position
+            while position < len(photo_data) and photo_data[position] == 0xFF:
+                position += 1
+            if position >= len(photo_data):
+                return False
+
+            scan_marker = photo_data[position]
+            position += 1
+            if scan_marker == 0x00:
+                scan_data_bytes += 1
+                continue
+            if 0xD0 <= scan_marker <= 0xD7:
+                continue
+            if scan_marker == 0xD9:
+                return (
+                    saw_dimensions
+                    and scan_data_bytes > 0
+                    and position == len(photo_data)
+                )
+
+            if scan_data_bytes == 0:
+                return False
+            position = marker_start
+            break
+
+    return False
+
+
+# Check the RIFF length and a real WebP image chunk with valid dimensions.
+def webp_file_is_valid(photo_data):
+    if (
+        len(photo_data) < 20
+        or not photo_data.startswith(b"RIFF")
+        or photo_data[8:12] != b"WEBP"
+        or int.from_bytes(photo_data[4:8], "little") + 8 != len(photo_data)
+    ):
+        return False
+
+    position = 12
+    saw_image_payload = False
+    while position + 8 <= len(photo_data):
+        chunk_type = photo_data[position:position + 4]
+        chunk_length = int.from_bytes(photo_data[position + 4:position + 8], "little")
+        chunk_start = position + 8
+        chunk_end = chunk_start + chunk_length
+        if chunk_end < chunk_start or chunk_end > len(photo_data):
+            return False
+
+        chunk_data = photo_data[chunk_start:chunk_end]
+        if chunk_type == b"VP8 ":
+            frame_tag = int.from_bytes(chunk_data[0:3], "little")
+            first_partition_length = frame_tag >> 5
+            if (
+                len(chunk_data) < 10
+                or frame_tag & 0x01
+                or not (frame_tag & 0x10)
+                or first_partition_length == 0
+                or 10 + first_partition_length > len(chunk_data)
+                or chunk_data[3:6] != b"\x9d\x01\x2a"
+                or int.from_bytes(chunk_data[6:8], "little") & 0x3FFF == 0
+                or int.from_bytes(chunk_data[8:10], "little") & 0x3FFF == 0
+            ):
+                return False
+            saw_image_payload = True
+        elif chunk_type == b"VP8L":
+            if (
+                len(chunk_data) <= 5
+                or chunk_data[0] != 0x2F
+                or chunk_data[4] & 0xE0
+            ):
+                return False
+            width = 1 + chunk_data[1] + ((chunk_data[2] & 0x3F) << 8)
+            height = 1 + (chunk_data[2] >> 6) + (chunk_data[3] << 2) + ((chunk_data[4] & 0x0F) << 10)
+            if width == 0 or height == 0:
+                return False
+            saw_image_payload = True
+        elif chunk_type == b"VP8X":
+            if len(chunk_data) != 10:
+                return False
+            width = 1 + int.from_bytes(chunk_data[4:7], "little")
+            height = 1 + int.from_bytes(chunk_data[7:10], "little")
+            if width == 0 or height == 0:
+                return False
+
+        position = chunk_end + (chunk_length % 2)
+
+    # VP8X only describes the extended canvas. A real image still needs a
+    # VP8/VP8L payload; accepting the header alone would repeat the original
+    # signature-only upload defect.
+    return position == len(photo_data) and saw_image_payload
+
+
+# Check that uploaded bytes have a valid image-container structure.
+def photo_signature_is_valid(photo_data, content_type):
+    validators = {
+        "image/jpeg": jpeg_file_is_valid,
+        "image/png": png_file_is_valid,
+        "image/webp": webp_file_is_valid,
+    }
+    validator = validators.get(content_type)
+    return validator is not None and validator(photo_data)
 
 
 # Check one optional uploaded photo.
@@ -277,6 +467,10 @@ def clean_report_data(data):
             return None, "All fields are required."
         if len(value) > max_length:
             return None, f"{field} is too long."
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return None, "Invalid report text."
         cleaned[field] = value
 
     return cleaned, None
@@ -341,12 +535,13 @@ class ReportServer(BaseHTTPRequestHandler):
             return
 
         if request_path != "/api/reports":
+            self.discard_request_body(MAX_MULTIPART_BYTES)
             self.send_error(404, "Not found")
             return
 
-        data, photo, upload_error = self.read_report_submission()
+        data, photo, upload_error, upload_status = self.read_report_submission()
         if upload_error:
-            self.send_json({"error": upload_error}, status=400)
+            self.send_json({"error": upload_error}, status=upload_status)
             return
 
         report_data, error = clean_report_data(data)
@@ -402,7 +597,10 @@ class ReportServer(BaseHTTPRequestHandler):
 
     # Student API: return limited status data for one private reference.
     def handle_tracking_lookup(self):
-        data = self.read_json()
+        data, request_error, request_status = self.read_json("Invalid tracking request.")
+        if request_error:
+            self.send_json({"error": request_error}, status=request_status)
+            return
         if not isinstance(data, dict):
             self.send_json({"error": "Invalid tracking request."}, status=400)
             return
@@ -432,19 +630,25 @@ class ReportServer(BaseHTTPRequestHandler):
     def do_PATCH(self):
         parts = urlparse(self.path).path.strip("/").split("/")
         if len(parts) != 4 or parts[:2] != ["api", "reports"] or parts[3] != "status":
+            self.discard_request_body(MAX_JSON_BYTES)
             self.send_error(404, "Not found")
             return
 
         if not self.has_teacher_access():
+            self.discard_request_body(MAX_JSON_BYTES)
             self.send_json({"error": "Teacher access required."}, status=403)
             return
 
         report_id = self.parse_report_id(parts[2])
         if report_id is None:
+            self.discard_request_body(MAX_JSON_BYTES)
             self.send_json({"error": "Invalid report ID."}, status=400)
             return
 
-        data = self.read_json()
+        data, request_error, request_status = self.read_json("Invalid status data.")
+        if request_error:
+            self.send_json({"error": request_error}, status=request_status)
+            return
         if not isinstance(data, dict):
             self.send_json({"error": "Invalid status data."}, status=400)
             return
@@ -474,15 +678,18 @@ class ReportServer(BaseHTTPRequestHandler):
     def do_DELETE(self):
         parts = urlparse(self.path).path.strip("/").split("/")
         if len(parts) != 3 or parts[:2] != ["api", "reports"]:
+            self.discard_request_body(MAX_JSON_BYTES)
             self.send_error(404, "Not found")
             return
 
         if not self.has_teacher_access():
+            self.discard_request_body(MAX_JSON_BYTES)
             self.send_json({"error": "Teacher access required."}, status=403)
             return
 
         report_id = self.parse_report_id(parts[2])
         if report_id is None:
+            self.discard_request_body(MAX_JSON_BYTES)
             self.send_json({"error": "Invalid report ID."}, status=400)
             return
 
@@ -515,36 +722,76 @@ class ReportServer(BaseHTTPRequestHandler):
 
     # Read report ID from URL text.
     def parse_report_id(self, value):
+        if not value.isascii() or not value.isdecimal():
+            return None
         try:
-            return int(value)
+            report_id = int(value)
         except ValueError:
             return None
+        if report_id < 1 or report_id > MAX_SQLITE_INTEGER:
+            return None
+        return report_id
 
-    # Read JSON body from request.
-    def read_json(self):
+    # Consume a small rejected body so Windows does not reset the connection
+    # before the client receives the controlled error response.
+    def discard_request_body(self, maximum_bytes):
         try:
             content_length = int(self.headers.get("Content-Length", 0))
         except ValueError:
-            return None
+            self.close_connection = True
+            return
 
-        if content_length == 0:
-            return None
+        if content_length <= 0:
+            return
+        if content_length > maximum_bytes:
+            self.close_connection = True
+            return
+        self.rfile.read(content_length)
+
+    # Read JSON body from request.
+    def read_json(self, invalid_message):
+        media_type = (
+            self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        )
+        if media_type != "application/json":
+            self.discard_request_body(MAX_JSON_BYTES)
+            return None, "Content-Type must be application/json.", 415
+
+        try:
+            content_length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            return None, invalid_message, 400
+
+        if content_length <= 0:
+            return None, invalid_message, 400
         if content_length > MAX_JSON_BYTES:
-            self.rfile.read(content_length)
-            return None
+            self.close_connection = True
+            return None, "JSON request is too large.", 413
 
         try:
             raw_body = self.rfile.read(content_length).decode("utf-8")
-            return json.loads(raw_body)
+            return json.loads(raw_body), None, None
         except (UnicodeDecodeError, json.JSONDecodeError):
-            return None
+            return None, invalid_message, 400
 
     # Read JSON or multipart report data.
     def read_report_submission(self):
         content_type = self.headers.get("Content-Type", "")
-        if content_type.lower().startswith("multipart/form-data"):
-            return self.read_multipart_report(content_type)
-        return self.read_json(), None, None
+        media_type = content_type.split(";", 1)[0].strip().lower()
+        if media_type == "multipart/form-data":
+            data, photo, error = self.read_multipart_report(content_type)
+            return data, photo, error, 400 if error else None
+        if media_type != "application/json":
+            self.discard_request_body(MAX_JSON_BYTES)
+            return (
+                None,
+                None,
+                "Content-Type must be application/json or multipart/form-data.",
+                415,
+            )
+
+        data, error, status = self.read_json("Invalid report data.")
+        return data, None, error, status
 
     # Read form fields and one optional photo from multipart data.
     def read_multipart_report(self, content_type):
@@ -656,6 +903,8 @@ class ReportServer(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(content)
 
