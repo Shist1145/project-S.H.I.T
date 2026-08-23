@@ -2,24 +2,42 @@
 setlocal
 cd /d "%~dp0\..\.."
 
-echo School Report System - local Git preservation evidence
+set "SPRINT3_COMMIT=00100b57f38d2b4a54421493be83573058049223"
+set "SPRINT4_COMMIT=15103c68329000121418a38f279fa487db9c09d1"
+
+echo School Report System - GitHub preservation evidence
 echo.
+git fetch --quiet origin
+if errorlevel 1 goto failed
+
 git status -sb
 echo.
-git show -s --format="Full commit: %%H%%nShort commit: %%h%%nDate: %%ad%%nMessage: %%s" 00100b5
+echo Sprint 3 and remediation code:
+git show -s --format="Full commit: %%H%%nShort commit: %%h%%nDate: %%ad%%nMessage: %%s" %SPRINT3_COMMIT%
 if errorlevel 1 goto failed
 echo.
-echo Remote-tracking branches containing 00100b5:
-git branch -r --contains 00100b5
+echo Final Sprint 4 technical code:
+git show -s --format="Full commit: %%H%%nShort commit: %%h%%nDate: %%ad%%nMessage: %%s" %SPRINT4_COMMIT%
+if errorlevel 1 goto failed
 echo.
-echo This proves the saved local origin/main state from the last successful push/fetch.
-echo The GitHub webpage is still the preferred screenshot for live online evidence.
+
+git merge-base --is-ancestor %SPRINT4_COMMIT% origin/main
+if errorlevel 1 goto failed
+
+set "SPRINT3_REMOTE="
+for /f %%H in ('git rev-parse origin/sprint-3-remediation 2^>nul') do set "SPRINT3_REMOTE=%%H"
+if not defined SPRINT3_REMOTE goto failed
+if /I not "%SPRINT3_REMOTE%"=="%SPRINT3_COMMIT%" goto failed
+
+echo Verified: origin/main contains %SPRINT4_COMMIT%.
+echo Verified: origin/sprint-3-remediation points to %SPRINT3_COMMIT%.
+echo The exact 31 July pre-remediation snapshot has evidence records but no separate Git commit.
 
 if not defined EVIDENCE_NO_PAUSE pause
 exit /b 0
 
 :failed
 echo.
-echo Git evidence command failed. Do not use this as proof of commit 00100b5.
+echo Git evidence command failed. Do not use this as remote preservation proof.
 if not defined EVIDENCE_NO_PAUSE pause
 exit /b 1
