@@ -42,6 +42,8 @@ class StaticAssetTests(unittest.TestCase):
         self.assertIn('role="alert" aria-live="assertive"', self.student_source)
         self.assertIn('role="status" aria-live="polite"', self.student_source)
         self.assertIn('fetch("/api/track"', self.student_source)
+        self.assertIn('placeholder="Example: Student A"', self.student_source)
+        self.assertNotIn('placeholder="Example: Xukun Cai"', self.student_source)
 
     def test_student_required_fields_match_server_boundaries(self):
         self.assertRegex(
