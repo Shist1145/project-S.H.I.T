@@ -167,13 +167,21 @@
       font-weight: bold;
     }
 
+    .control input,
     .control select {
       min-width: 160px;
       min-height: 44px;
       padding: 8px 11px;
       border: 1px solid var(--border);
       background: white;
+    }
+
+    .control select {
       cursor: pointer;
+    }
+
+    #searchReports {
+      min-width: 220px;
     }
 
     /* Count boxes and main layout. */
@@ -260,6 +268,11 @@
       font-weight: bold;
     }
 
+    .priority-unknown {
+      color: var(--muted);
+      font-weight: bold;
+    }
+
     /* Action button colors show each action type. */
     .detail-actions {
       display: flex;
@@ -322,6 +335,7 @@
         flex: 1 1 150px;
       }
 
+      .control input,
       .control select {
         width: 100%;
         min-width: 0;
@@ -364,6 +378,11 @@
 
     <section class="toolbar" aria-label="Report controls">
       <button id="refreshButton" type="button"><span aria-hidden="true">&#8635;</span> Refresh</button>
+
+      <div class="control">
+        <label for="searchReports">Search reports</label>
+        <input id="searchReports" type="search" placeholder="ID, student, location, issue" autocomplete="off" />
+      </div>
 
       <div class="control">
         <label for="statusFilter">Status</label>
@@ -416,6 +435,7 @@
     const reportList = document.getElementById("reportList");
     const detailPanel = document.getElementById("detailPanel");
     const refreshButton = document.getElementById("refreshButton");
+    const searchReports = document.getElementById("searchReports");
     const statusFilter = document.getElementById("statusFilter");
     const sortOrder = document.getElementById("sortOrder");
 
@@ -430,14 +450,58 @@
     // Store reports loaded from the server.
     let reports = [];
     let selectedReportId = null;
+    let reportPhotoObjectUrl = null;
+    let reportPhotoRequestId = 0;
 
-    // Add teacher key to API requests.
-    function apiUrl(path) {
-      return `${path}?key=${encodeURIComponent(teacherKey || "")}`;
+    // Keep the prototype passcode out of request URLs and normal server logs.
+    function teacherFetch(path, options = {}) {
+      return fetch(path, {
+        ...options,
+        headers: {
+          ...(options.headers || {}),
+          "X-Teacher-Key": teacherKey || ""
+        }
+      });
+    }
+
+    // Release the current protected-photo object URL before replacing details.
+    function clearReportPhoto() {
+      reportPhotoRequestId += 1;
+      if (reportPhotoObjectUrl) {
+        URL.revokeObjectURL(reportPhotoObjectUrl);
+        reportPhotoObjectUrl = null;
+      }
+    }
+
+    // Load a protected photo through the authenticated request helper.
+    async function loadReportPhoto(photoUrl, imageElement, statusElement) {
+      const requestId = ++reportPhotoRequestId;
+      try {
+        const response = await teacherFetch(photoUrl);
+        if (!response.ok) {
+          throw new Error(await getErrorMessage(response, "Photo could not be loaded."));
+        }
+        const objectUrl = URL.createObjectURL(await response.blob());
+        if (requestId !== reportPhotoRequestId || !imageElement.isConnected) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        reportPhotoObjectUrl = objectUrl;
+        imageElement.src = objectUrl;
+        imageElement.hidden = false;
+        statusElement.hidden = true;
+      } catch (error) {
+        if (requestId === reportPhotoRequestId) {
+          imageElement.hidden = true;
+          statusElement.textContent = error.message || "Photo could not be loaded.";
+          statusElement.hidden = false;
+        }
+      }
     }
 
     // Show the in-page passcode form with a recoverable error state.
     function showTeacherAccess(message = "") {
+      clearReportPhoto();
       dashboardShell.hidden = true;
       teacherAccessPanel.hidden = false;
       teacherAccessError.textContent = message;
@@ -526,7 +590,8 @@
     function getPriorityClass(priority) {
       if (priority === "Low") return "priority-low";
       if (priority === "Medium") return "priority-medium";
-      return "priority-high";
+      if (priority === "High") return "priority-high";
+      return "priority-unknown";
     }
 
     // Filter and sort reports before showing them.
@@ -538,7 +603,18 @@
       };
 
       const visibleReports = reports.filter(function (report) {
-        return statusFilter.value === "All" || report.status === statusFilter.value;
+        const matchesStatus = statusFilter.value === "All" || report.status === statusFilter.value;
+        const searchText = searchReports.value.trim().toLowerCase();
+        const searchableReport = [
+          report.id,
+          report.studentName,
+          report.location,
+          report.issueType,
+          report.priority,
+          report.status,
+          report.description
+        ].join(" ").toLowerCase();
+        return matchesStatus && (!searchText || searchableReport.includes(searchText));
       });
 
       visibleReports.sort(function (firstReport, secondReport) {
@@ -622,6 +698,8 @@
       const report = reports.find(item => item.id === reportId);
       if (!report) return;
 
+      clearReportPhoto();
+
       detailPanel.innerHTML = `
         <div class="detail"><small>Report ID</small>#${report.id}</div>
         <div class="detail"><small>Student</small>${escapeText(report.studentName)}</div>
@@ -634,7 +712,8 @@
         ${report.photoUrl ? `
           <div class="detail">
             <small>Photo</small>
-            <img class="report-photo" src="${escapeText(apiUrl(report.photoUrl))}" alt="Photo for report ${report.id}" loading="lazy">
+            <img class="report-photo" data-report-photo alt="Photo for report ${report.id}" hidden>
+            <p class="field-note" data-photo-status>Loading protected photo...</p>
           </div>
         ` : ""}
         <div class="detail-actions">
@@ -644,6 +723,14 @@
           <button class="delete-button" data-delete-report type="button"><span aria-hidden="true">&#215;</span> Delete</button>
         </div>
       `;
+
+      if (report.photoUrl) {
+        loadReportPhoto(
+          report.photoUrl,
+          detailPanel.querySelector("[data-report-photo]"),
+          detailPanel.querySelector("[data-photo-status]")
+        );
+      }
 
       detailPanel.querySelectorAll("button[data-status]").forEach(function (button) {
         button.addEventListener("click", function () {
@@ -666,6 +753,7 @@
 
       if (selectedReportId !== null && !selectedReportIsVisible) {
         selectedReportId = null;
+        clearReportPhoto();
         detailPanel.textContent = "Select a report to view details.";
       }
 
@@ -680,7 +768,7 @@
       reportList.setAttribute("aria-busy", "true");
 
       try {
-        const response = await fetch(apiUrl("/api/reports"));
+        const response = await teacherFetch("/api/reports");
         if (response.status === 403) {
           teacherKey = "";
           reports = [];
@@ -700,6 +788,7 @@
         if (selectedReport) {
           renderDetails(reportIdToShow);
         } else {
+          clearReportPhoto();
           detailPanel.textContent = "Select a report to view details.";
         }
 
@@ -732,7 +821,7 @@
       }
 
       try {
-        const response = await fetch(apiUrl(`/api/reports/${reportId}/status`), {
+        const response = await teacherFetch(`/api/reports/${reportId}/status`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json"
@@ -776,7 +865,7 @@
       }
 
       try {
-        const response = await fetch(apiUrl(`/api/reports/${reportId}`), {
+        const response = await teacherFetch(`/api/reports/${reportId}`, {
           method: "DELETE"
         });
 
@@ -785,6 +874,7 @@
             return report.id !== reportId;
           });
           selectedReportId = null;
+          clearReportPhoto();
           detailPanel.textContent = "Select a report to view details.";
           updateReportView();
           showDashboardMessage(`Report ${reportId} deleted.`);
@@ -835,6 +925,7 @@
     // Update reports when a filter or sort value changes.
     statusFilter.addEventListener("change", updateReportView);
     sortOrder.addEventListener("change", updateReportView);
+    searchReports.addEventListener("input", updateReportView);
 
     // Use a legacy launch key once, or wait for the accessible in-page form.
     if (teacherKey) {

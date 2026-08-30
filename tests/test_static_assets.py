@@ -21,9 +21,20 @@ class StaticAssetTests(unittest.TestCase):
         cls.student_source = STUDENT_FILE.read_text(encoding="utf-8")
         cls.teacher_source = TEACHER_FILE.read_text(encoding="utf-8")
         cls.start_source = START_FILE.read_text(encoding="utf-8")
+        cls.server_tree = ast.parse(cls.server_source)
+        cls.server_constants = {}
+        for node in cls.server_tree.body:
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            target = node.targets[0]
+            if isinstance(target, ast.Name):
+                try:
+                    cls.server_constants[target.id] = ast.literal_eval(node.value)
+                except (ValueError, TypeError):
+                    pass
 
     def test_python_source_parses(self):
-        ast.parse(self.server_source)
+        self.assertIsInstance(self.server_tree, ast.Module)
 
     def test_student_form_contains_accessible_tracking_controls(self):
         self.assertIn('id="trackingForm"', self.student_source)
@@ -43,6 +54,28 @@ class StaticAssetTests(unittest.TestCase):
         )
         for field_id in ("location", "issueType", "priority"):
             self.assertRegex(self.student_source, rf'id="{field_id}"[^>]*required')
+
+        choice_constants = {
+            "location": "VALID_LOCATIONS",
+            "issueType": "VALID_ISSUE_TYPES",
+            "priority": "VALID_PRIORITIES",
+        }
+        for field_id, constant_name in choice_constants.items():
+            select = re.search(
+                rf'<select id="{field_id}"[^>]*>([\s\S]*?)</select>',
+                self.student_source,
+            )
+            self.assertIsNotNone(select)
+            option_matches = re.findall(
+                r'<option([^>]*)>([^<]+)</option>',
+                select.group(1),
+            )
+            form_choices = tuple(
+                label
+                for attributes, label in option_matches
+                if 'value=""' not in attributes
+            )
+            self.assertEqual(self.server_constants[constant_name], form_choices)
 
     def test_student_submit_stays_disabled_until_the_form_is_ready(self):
         self.assertRegex(
@@ -115,12 +148,23 @@ class StaticAssetTests(unittest.TestCase):
         self.assertIn('type="password" autocomplete="off"', self.teacher_source)
         self.assertIn("window.history.replaceState", self.teacher_source)
         self.assertIn("Passcode not accepted. Try again.", self.teacher_source)
+        self.assertIn('"X-Teacher-Key": teacherKey', self.teacher_source)
+        self.assertIn('teacherFetch("/api/reports")', self.teacher_source)
+        self.assertNotIn('`${path}?key=', self.teacher_source)
         self.assertNotIn('prompt("Teacher key")', self.teacher_source)
         self.assertNotIn("/teacher?key=teacher123", self.start_source)
         self.assertIn('http://127.0.0.1:8000/teacher"', self.start_source)
         self.assertIn("min-height: 44px", self.teacher_source)
         self.assertIn("min-height: 44px", self.student_source)
         self.assertIn("font-size: 16px", self.student_source)
+        self.assertIn('id="searchReports" type="search"', self.teacher_source)
+        self.assertIn(
+            'searchReports.addEventListener("input", updateReportView)',
+            self.teacher_source,
+        )
+        self.assertIn("searchableReport.includes(searchText)", self.teacher_source)
+        self.assertIn("URL.createObjectURL(await response.blob())", self.teacher_source)
+        self.assertIn('return "priority-unknown"', self.teacher_source)
 
     def test_teacher_delete_requires_confirmation_and_updates_local_collection(self):
         self.assertIn("window.confirm", self.teacher_source)

@@ -105,7 +105,7 @@ class AppIntegrationTests(unittest.TestCase):
     def valid_report(self, **overrides):
         report = {
             "studentName": "Audit Student",
-            "location": "Library",
+            "location": "Y Block",
             "issueType": "Broken furniture",
             "priority": "Medium",
             "description": "A chair leg is loose near the library entrance.",
@@ -138,7 +138,15 @@ class AppIntegrationTests(unittest.TestCase):
         status, _, _ = self.submit_json_report()
         self.assertEqual(201, status)
 
-        status, headers, reports = self.request("GET", "/api/reports?key=teacher123")
+        status, _, data = self.request(
+            "GET", "/api/reports", headers={"X-Teacher-Key": "wrong"}
+        )
+        self.assertEqual(403, status)
+        self.assertEqual("Teacher access required.", data["error"])
+
+        status, headers, reports = self.request(
+            "GET", "/api/reports", headers={"X-Teacher-Key": "teacher123"}
+        )
         self.assertEqual(200, status)
         self.assertEqual("no-store", headers["cache-control"])
         self.assertEqual(1, len(reports))
@@ -187,8 +195,9 @@ class AppIntegrationTests(unittest.TestCase):
 
         status, _, updated = self.request(
             "PATCH",
-            f"/api/reports/{report_id}/status?key=teacher123",
+            f"/api/reports/{report_id}/status",
             {"status": "Under Repair"},
+            {"X-Teacher-Key": "teacher123"},
         )
         self.assertEqual(200, status)
         self.assertEqual("Under Repair", updated["status"])
@@ -207,6 +216,17 @@ class AppIntegrationTests(unittest.TestCase):
         status, _, data = self.submit_json_report(studentName="A" * 81)
         self.assertEqual(400, status)
         self.assertEqual("studentName is too long.", data["error"])
+
+        invalid_choices = (
+            ("location", "Hidden roof", "Select a valid location."),
+            ("issueType", "Anything", "Select a valid issue type."),
+            ("priority", "Emergency", "Select a valid priority."),
+        )
+        for field, value, expected_error in invalid_choices:
+            with self.subTest(field=field):
+                status, _, data = self.submit_json_report(**{field: value})
+                self.assertEqual(400, status)
+                self.assertEqual(expected_error, data["error"])
 
         status, _, data = self.request(
             "POST",
@@ -431,14 +451,16 @@ class AppIntegrationTests(unittest.TestCase):
         self.assertEqual(403, status)
 
         status, headers, content = self.request(
-            "GET", f"{report['photoUrl']}?key=teacher123"
+            "GET", report["photoUrl"], headers={"X-Teacher-Key": "teacher123"}
         )
         self.assertEqual(200, status)
         self.assertEqual(png_data, content)
         self.assertEqual("private, no-store", headers["cache-control"])
 
         status, _, _ = self.request(
-            "DELETE", f"/api/reports/{report['id']}?key=teacher123"
+            "DELETE",
+            f"/api/reports/{report['id']}",
+            headers={"X-Teacher-Key": "teacher123"},
         )
         self.assertEqual(204, status)
         self.assertFalse(saved_photo.exists())
@@ -452,18 +474,36 @@ class AppIntegrationTests(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertEqual([], reports)
 
-        status, _, created = self.submit_json_report(
-            studentName="Robustness Fixture",
-            location="ASIA",
-            issueType="EMOTIONAL DAMAGE",
-            priority="FAILER",
-            description="Temporary unusual-value regression fixture.",
-        )
-        self.assertEqual(201, status)
+        # Old databases can contain values that are outside the current form
+        # choices. Migration must preserve and display those rows, while new
+        # API submissions are validated against the current choices.
+        tracking_token = server_module.generate_tracking_reference()
+        with server_module.get_connection() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO reports (
+                    student_name, location, issue_type, priority,
+                    description, status, photo_path, tracking_token, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "Robustness Fixture",
+                    "ASIA",
+                    "EMOTIONAL DAMAGE",
+                    "FAILER",
+                    "Temporary unusual-value regression fixture.",
+                    "Pending",
+                    None,
+                    tracking_token,
+                    "Legacy fixture time",
+                ),
+            )
+            created_id = cursor.lastrowid
 
         status, _, reports = self.request("GET", "/api/reports?key=teacher123")
         self.assertEqual(200, status)
-        stored = next(report for report in reports if report["id"] == created["id"])
+        stored = next(report for report in reports if report["id"] == created_id)
         self.assertEqual("ASIA", stored["location"])
         self.assertEqual("EMOTIONAL DAMAGE", stored["issueType"])
         self.assertEqual("FAILER", stored["priority"])

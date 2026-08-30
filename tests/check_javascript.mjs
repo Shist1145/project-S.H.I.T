@@ -283,6 +283,7 @@ async function checkTeacherAccessBehaviour() {
     "reportList",
     "detailPanel",
     "refreshButton",
+    "searchReports",
     "statusFilter",
     "sortOrder",
     "pendingCount",
@@ -295,6 +296,7 @@ async function checkTeacherAccessBehaviour() {
   elements.dashboardMessage.hidden = true;
   elements.statusFilter.value = "All";
   elements.sortOrder.value = "newest";
+  elements.searchReports.value = "";
   elements.refreshButton.innerHTML = '<span aria-hidden="true">&#8635;</span> Refresh';
 
   const documentStub = {
@@ -321,10 +323,46 @@ async function checkTeacherAccessBehaviour() {
     },
   };
 
-  const requestedUrls = [];
-  async function fetchStub(url) {
-    requestedUrls.push(url);
-    if (url.includes("key=wrong")) {
+  const requestedCalls = [];
+  const sampleReports = [
+    {
+      id: 102,
+      studentName: "Alex Example",
+      location: "Y Block",
+      issueType: "Water leak",
+      priority: "High",
+      status: "Pending",
+      description: "Water beside the sink.",
+      createdAt: "30/08/2026, 08:00 PM",
+      photoUrl: "",
+    },
+    {
+      id: 101,
+      studentName: "Jordan Example",
+      location: "Gym",
+      issueType: "Broken furniture",
+      priority: "Medium",
+      status: "Under Repair",
+      description: "A bench is unstable.",
+      createdAt: "30/08/2026, 07:00 PM",
+      photoUrl: "",
+    },
+    {
+      id: 100,
+      studentName: "Legacy Fixture",
+      location: "Legacy location",
+      issueType: "Legacy issue",
+      priority: "FAILER",
+      status: "Pending",
+      description: "Preserved legacy row.",
+      createdAt: "Legacy fixture time",
+      photoUrl: "",
+    },
+  ];
+  async function fetchStub(url, options = {}) {
+    requestedCalls.push({ url, options });
+    const teacherKey = options.headers?.["X-Teacher-Key"];
+    if (teacherKey === "wrong") {
       return {
         ok: false,
         status: 403,
@@ -337,7 +375,7 @@ async function checkTeacherAccessBehaviour() {
       ok: true,
       status: 200,
       async json() {
-        return [];
+        return sampleReports;
       },
     };
   }
@@ -356,7 +394,7 @@ async function checkTeacherAccessBehaviour() {
   assert.equal(replacedUrls.length, 0);
 
   await elements.teacherAccessForm.fire("submit");
-  assert.equal(requestedUrls.length, 0);
+  assert.equal(requestedCalls.length, 0);
   assert.equal(elements.teacherAccessError.hidden, false);
   assert.equal(elements.teacherAccessError.textContent, "Enter the prototype teacher passcode.");
 
@@ -364,19 +402,35 @@ async function checkTeacherAccessBehaviour() {
   await elements.teacherKeyInput.fire("input");
   assert.equal(elements.teacherAccessError.hidden, true);
   await elements.teacherAccessForm.fire("submit");
-  assert.equal(requestedUrls.at(-1), "/api/reports?key=wrong");
+  assert.equal(requestedCalls.at(-1).url, "/api/reports");
+  assert.equal(requestedCalls.at(-1).options.headers["X-Teacher-Key"], "wrong");
+  assert.doesNotMatch(requestedCalls.at(-1).url, /key=/);
   assert.equal(elements.teacherAccessError.hidden, false);
   assert.match(elements.teacherAccessError.textContent, /Passcode not accepted/);
   assert.equal(elements.dashboardShell.hidden, true);
 
   elements.teacherKeyInput.value = "teacher123";
   await elements.teacherAccessForm.fire("submit");
-  assert.equal(requestedUrls.at(-1), "/api/reports?key=teacher123");
+  assert.equal(requestedCalls.at(-1).url, "/api/reports");
+  assert.equal(requestedCalls.at(-1).options.headers["X-Teacher-Key"], "teacher123");
   assert.equal(elements.teacherAccessPanel.hidden, true);
   assert.equal(elements.dashboardShell.hidden, false);
-  assert.equal(elements.reportList.textContent, "No reports found.");
-  assert.equal(elements.dashboardMessage.textContent, "Loaded 0 reports.");
+  assert.equal(elements.dashboardMessage.textContent, "Loaded 3 reports.");
   assert.equal(elements.teacherKeyInput.value, "");
+
+  elements.searchReports.value = "water";
+  await elements.searchReports.fire("input");
+  const lastCard = elements.reportList.children.at(-1);
+  assert.match(lastCard.children[0].innerHTML, /Water leak/);
+
+  elements.searchReports.value = "failer";
+  await elements.searchReports.fire("input");
+  const legacyCard = elements.reportList.children.at(-1);
+  assert.match(legacyCard.children[0].innerHTML, /priority-unknown/);
+
+  elements.searchReports.value = "no matching report";
+  await elements.searchReports.fire("input");
+  assert.equal(elements.reportList.textContent, "No reports match this filter.");
 
   console.log("app/static/teacher.html: access retry behaviour PASS");
 }

@@ -152,6 +152,7 @@ passcode remains a prototype bearer secret rather than account authentication.
 - Load saved reports from SQLite
 - View report details
 - Filter and sort the report list
+- Search reports by ID, student, location, issue, priority, status, or description
 - See status totals
 - Move a report through the three status values
 - View an attached report photo
@@ -164,6 +165,8 @@ passcode remains a prototype bearer secret rather than account authentication.
 - Save reports in SQLite
 - Save photos with random file names
 - Protect teacher actions and uploaded photos with the prototype teacher key
+- Send the current teacher interface's passcode in a request header instead of
+  placing it in API or photo URLs
 - Keep older database files working through a small database migration
 - Generate tracking references for both new and existing reports
 - Return only issue type, location, status, and created time from the student
@@ -304,8 +307,9 @@ evaluation remain outstanding and must not be invented.
 ## Prototype Limits
 
 The teacher key is a simple shared prototype passcode, not a complete login
-system. The page no longer keeps the launch key in the visible address bar, but
-teacher API and photo access still use the same bearer value. Student tracking
+system. The current page keeps it out of the visible address bar and request
+URLs by sending it in a request header; the server still accepts legacy
+`?key=...` links for compatibility. Student tracking
 references reduce predictable-ID exposure, but they are also prototype secrets
 and should not be shared publicly. The server only listens on `127.0.0.1`, so
 it is designed for local classroom testing.

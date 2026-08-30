@@ -4,6 +4,7 @@ from email.parser import BytesParser
 from email.policy import default
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+import hmac
 import json
 import sqlite3
 import zlib
@@ -39,6 +40,37 @@ MAX_FIELD_LENGTHS = {
     "description": 600,
 }
 VALID_STATUSES = ("Pending", "Under Repair", "Resolved")
+VALID_LOCATIONS = (
+    "Cafe",
+    "Ken Havill Centre for Learning",
+    "Turf Court",
+    "Y Block",
+    "PH Block",
+    "Te Whakamanu",
+    "Gym",
+    "Toilets",
+    "WSCW Northern Fields",
+    "Waiora",
+    "Waioteao",
+    "Te Rehu",
+    "Nga Oho",
+    "Hall",
+    "WSC Admin",
+    "Te Wharau",
+    "Whare Puoro",
+    "TAPAC",
+)
+VALID_ISSUE_TYPES = (
+    "Broken furniture",
+    "Damaged wall",
+    "Broken window",
+    "Unsafe floor",
+    "Water leak",
+    "Lights or power",
+    "Door or lock problem",
+    "Other",
+)
+VALID_PRIORITIES = ("Low", "Medium", "High")
 TRACKING_REFERENCE_LENGTH = 32
 MAX_SQLITE_INTEGER = (2 ** 63) - 1
 JPEG_START_OF_FRAME_MARKERS = {
@@ -473,6 +505,15 @@ def clean_report_data(data):
             return None, "Invalid report text."
         cleaned[field] = value
 
+    choice_rules = {
+        "location": (VALID_LOCATIONS, "Select a valid location."),
+        "issueType": (VALID_ISSUE_TYPES, "Select a valid issue type."),
+        "priority": (VALID_PRIORITIES, "Select a valid priority."),
+    }
+    for field, (allowed_values, error_message) in choice_rules.items():
+        if cleaned[field] not in allowed_values:
+            return None, error_message
+
     return cleaned, None
 
 
@@ -716,9 +757,18 @@ class ReportServer(BaseHTTPRequestHandler):
 
     # Check simple teacher key.
     def has_teacher_access(self):
+        header_key = self.headers.get("X-Teacher-Key", "")
+        if hmac.compare_digest(header_key, TEACHER_KEY):
+            return True
+
+        # Keep old saved links working, while the current interface sends the
+        # passcode in a request header so it is not placed in request URLs.
         parsed_path = urlparse(self.path)
         query = parse_qs(parsed_path.query)
-        return TEACHER_KEY in query.get("key", [])
+        return any(
+            hmac.compare_digest(candidate, TEACHER_KEY)
+            for candidate in query.get("key", [])
+        )
 
     # Read report ID from URL text.
     def parse_report_id(self, value):
