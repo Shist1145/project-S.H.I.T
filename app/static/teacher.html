@@ -623,8 +623,11 @@
         }
 
         if (sortOrder.value === "priority") {
-          const firstRank = priorityRank[firstReport.priority] ?? 0;
-          const secondRank = priorityRank[secondReport.priority] ?? 0;
+          // Keep unknown legacy values after the three supported priorities.
+          // Treating an unknown value as rank 0 would incorrectly place it
+          // beside High-priority reports even though it is styled neutrally.
+          const firstRank = priorityRank[firstReport.priority] ?? 3;
+          const secondRank = priorityRank[secondReport.priority] ?? 3;
           return firstRank - secondRank || secondReport.id - firstReport.id;
         }
 

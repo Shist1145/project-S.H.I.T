@@ -418,6 +418,13 @@ async function checkTeacherAccessBehaviour() {
   assert.equal(elements.dashboardMessage.textContent, "Loaded 3 reports.");
   assert.equal(elements.teacherKeyInput.value, "");
 
+  elements.sortOrder.value = "priority";
+  await elements.sortOrder.fire("change");
+  const priorityCards = elements.reportList.children.slice(-3);
+  assert.match(priorityCards[0].children[0].innerHTML, /High/);
+  assert.match(priorityCards[1].children[0].innerHTML, /Medium/);
+  assert.match(priorityCards[2].children[0].innerHTML, /FAILER/);
+
   elements.searchReports.value = "water";
   await elements.searchReports.fire("input");
   const lastCard = elements.reportList.children.at(-1);
